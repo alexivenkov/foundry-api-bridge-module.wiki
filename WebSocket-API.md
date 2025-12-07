@@ -369,9 +369,36 @@ interface CombatIdParams {
 
 #### end-combat
 
-End and delete combat.
+End and delete combat. Shows confirmation dialog in Foundry VTT v13.
 
 **Params:** `CombatIdParams`
+
+---
+
+#### delete-combat
+
+Delete combat directly without confirmation dialog. Useful for programmatic combat management, especially in Foundry VTT v13 where `end-combat` shows a confirmation dialog.
+
+**Params:** `CombatIdParams`
+
+**Result:**
+```typescript
+interface DeleteResult {
+  deleted: boolean;
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "delete-combat", "params": {} }
+
+// Response
+{ "id": "1", "success": true, "data": { "deleted": true } }
+
+// With specific combat ID
+{ "id": "2", "type": "delete-combat", "params": { "combatId": "abc123" } }
+```
 
 ---
 
