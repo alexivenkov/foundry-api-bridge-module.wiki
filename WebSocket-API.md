@@ -641,6 +641,404 @@ interface SceneTokensResult {
 
 ---
 
+### Item Management
+
+#### get-actor-items
+
+Get items from actor's inventory with optional filtering.
+
+**Params:**
+```typescript
+interface GetActorItemsParams {
+  actorId: string;
+  type?: string;           // Filter by item type (weapon, spell, consumable, etc.)
+  equipped?: boolean;      // Filter by equipped status
+  hasActivities?: boolean; // Filter items with activities (D&D 5e 2024)
+}
+```
+
+**Result:**
+```typescript
+interface ActorItemsResult {
+  actorId: string;
+  actorName: string;
+  items: ItemDetailSummary[];
+}
+
+interface ItemDetailSummary {
+  id: string;
+  name: string;
+  type: string;
+  img: string;
+  equipped: boolean;
+  quantity: number;
+  hasActivities: boolean;
+  activityTypes: string[];  // e.g., ["attack", "damage", "save"]
+}
+```
+
+**Example:**
+```json
+// Command - get all weapons
+{ "id": "1", "type": "get-actor-items", "params": { "actorId": "abc123", "type": "weapon" } }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "actorId": "abc123",
+    "actorName": "Aragorn",
+    "items": [
+      {
+        "id": "item-456",
+        "name": "Longsword",
+        "type": "weapon",
+        "img": "icons/weapons/swords/sword.png",
+        "equipped": true,
+        "quantity": 1,
+        "hasActivities": true,
+        "activityTypes": ["attack", "damage"]
+      }
+    ]
+  }
+}
+```
+
+---
+
+#### use-item
+
+Use/activate an item (cast spell, use consumable, attack with weapon).
+
+**Params:**
+```typescript
+interface UseItemParams {
+  actorId: string;
+  itemId: string;
+  activityId?: string;     // Specific activity ID (D&D 5e 2024)
+  activityType?: string;   // Activity type filter (attack, damage, save, heal)
+  consume?: boolean;       // Consume resources (default: true)
+  scaling?: number;        // Spell slot level for scaling
+  showInChat?: boolean;    // Show in chat (default: true)
+}
+```
+
+**Result:**
+```typescript
+interface UseItemResult {
+  itemId: string;
+  itemName: string;
+  itemType: string;
+  activityUsed?: ActivityInfo;
+  rolls: RollResult[];
+  chatMessageId?: string;
+}
+
+interface ActivityInfo {
+  id: string;
+  name: string;
+  type: string;
+}
+```
+
+**Example:**
+```json
+// Command - cast Fireball at 4th level
+{
+  "id": "1",
+  "type": "use-item",
+  "params": {
+    "actorId": "abc123",
+    "itemId": "spell-fireball",
+    "scaling": 4,
+    "showInChat": true
+  }
+}
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "itemId": "spell-fireball",
+    "itemName": "Fireball",
+    "itemType": "spell",
+    "activityUsed": { "id": "act-1", "name": "Cast", "type": "save" },
+    "rolls": [{ "total": 32, "formula": "9d6", "dice": [{ "type": "d6", "count": 9, "results": [4,5,3,6,2,4,3,3,2] }] }],
+    "chatMessageId": "msg-xyz"
+  }
+}
+```
+
+---
+
+### Effect Management
+
+#### get-actor-effects
+
+Get all active effects on an actor.
+
+**Params:**
+```typescript
+interface GetActorEffectsParams {
+  actorId: string;
+  includeDisabled?: boolean;  // Include disabled effects (default: true)
+}
+```
+
+**Result:**
+```typescript
+interface ActorEffectsResult {
+  actorId: string;
+  actorName: string;
+  effects: EffectSummary[];
+  activeStatuses: string[];   // Currently active status IDs
+}
+
+interface EffectSummary {
+  id: string;
+  name: string;
+  img: string;
+  disabled: boolean;
+  isTemporary: boolean;
+  statuses: string[];
+  origin: string | null;
+  changes?: EffectChangeData[];
+  duration?: EffectDurationData;
+}
+
+interface EffectChangeData {
+  key: string;    // e.g., "system.attributes.ac.bonus"
+  value: string;
+  mode: number;   // See change modes below
+}
+
+interface EffectDurationData {
+  seconds?: number;
+  rounds?: number;
+  turns?: number;
+}
+```
+
+**Change Modes:**
+
+| Mode | Name | Description |
+|------|------|-------------|
+| 0 | CUSTOM | Custom handling |
+| 1 | MULTIPLY | Multiply value |
+| 2 | ADD | Add to value |
+| 3 | DOWNGRADE | Use lower value |
+| 4 | UPGRADE | Use higher value |
+| 5 | OVERRIDE | Replace value |
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "get-actor-effects", "params": { "actorId": "abc123" } }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "actorId": "abc123",
+    "actorName": "Aragorn",
+    "effects": [
+      {
+        "id": "effect-001",
+        "name": "Bless",
+        "img": "icons/magic/holy/bless.png",
+        "disabled": false,
+        "isTemporary": true,
+        "statuses": [],
+        "origin": "Item.spell-123",
+        "changes": [{ "key": "system.bonuses.abilities.save", "value": "1d4", "mode": 2 }],
+        "duration": { "rounds": 10 }
+      },
+      {
+        "id": "effect-002",
+        "name": "Prone",
+        "img": "icons/conditions/prone.png",
+        "disabled": false,
+        "isTemporary": false,
+        "statuses": ["prone"],
+        "origin": null
+      }
+    ],
+    "activeStatuses": ["prone"]
+  }
+}
+```
+
+---
+
+#### toggle-actor-status
+
+Toggle a D&D 5e status condition on/off.
+
+**Params:**
+```typescript
+interface ToggleActorStatusParams {
+  actorId: string;
+  statusId: string;      // See available statuses below
+  active?: boolean;      // Force active/inactive state
+  overlay?: boolean;     // Show as large overlay on token
+}
+```
+
+**Available Status IDs:**
+
+| Status | Status | Status |
+|--------|--------|--------|
+| `blinded` | `frightened` | `petrified` |
+| `charmed` | `grappled` | `poisoned` |
+| `concentrating` | `incapacitated` | `prone` |
+| `dead` | `invisible` | `restrained` |
+| `deafened` | `paralyzed` | `stunned` |
+| `exhaustion` | | `unconscious` |
+
+**Result:**
+```typescript
+interface ToggleStatusResult {
+  actorId: string;
+  statusId: string;
+  active: boolean;       // New state
+  effectId?: string;     // Effect ID if created
+}
+```
+
+**Example:**
+```json
+// Command - apply stunned condition
+{ "id": "1", "type": "toggle-actor-status", "params": { "actorId": "abc123", "statusId": "stunned", "active": true } }
+
+// Response
+{ "id": "1", "success": true, "data": { "actorId": "abc123", "statusId": "stunned", "active": true, "effectId": "effect-new-001" } }
+
+// Command - remove stunned condition
+{ "id": "2", "type": "toggle-actor-status", "params": { "actorId": "abc123", "statusId": "stunned", "active": false } }
+
+// Response
+{ "id": "2", "success": true, "data": { "actorId": "abc123", "statusId": "stunned", "active": false } }
+```
+
+---
+
+#### add-actor-effect
+
+Create a custom ActiveEffect on an actor.
+
+**Params:**
+```typescript
+interface AddActorEffectParams {
+  actorId: string;
+  name: string;
+  img?: string;
+  disabled?: boolean;
+  origin?: string;              // Source reference, e.g., "Item.spell-id"
+  statuses?: string[];          // Associated status IDs
+  changes?: EffectChangeData[];
+  duration?: EffectDurationData;
+}
+```
+
+**Result:**
+```typescript
+interface AddEffectResult {
+  actorId: string;
+  effectId: string;
+  name: string;
+}
+```
+
+**Example:**
+```json
+// Command - add Shield of Faith effect (+2 AC for 10 minutes)
+{
+  "id": "1",
+  "type": "add-actor-effect",
+  "params": {
+    "actorId": "abc123",
+    "name": "Shield of Faith",
+    "img": "icons/magic/defensive/shield.png",
+    "changes": [{ "key": "system.attributes.ac.bonus", "value": "2", "mode": 2 }],
+    "duration": { "seconds": 600 }
+  }
+}
+
+// Response
+{ "id": "1", "success": true, "data": { "actorId": "abc123", "effectId": "effect-new-002", "name": "Shield of Faith" } }
+```
+
+---
+
+#### remove-actor-effect
+
+Remove an effect from an actor.
+
+**Params:**
+```typescript
+interface RemoveActorEffectParams {
+  actorId: string;
+  effectId: string;
+}
+```
+
+**Result:**
+```typescript
+interface RemoveEffectResult {
+  actorId: string;
+  effectId: string;
+  removed: boolean;
+}
+```
+
+**Example:**
+```json
+{ "id": "1", "type": "remove-actor-effect", "params": { "actorId": "abc123", "effectId": "effect-001" } }
+{ "id": "1", "success": true, "data": { "actorId": "abc123", "effectId": "effect-001", "removed": true } }
+```
+
+---
+
+#### update-actor-effect
+
+Update an existing effect's properties.
+
+**Params:**
+```typescript
+interface UpdateActorEffectParams {
+  actorId: string;
+  effectId: string;
+  name?: string;
+  img?: string;
+  disabled?: boolean;
+  changes?: EffectChangeData[];
+  duration?: EffectDurationData;
+}
+```
+
+**Result:**
+```typescript
+interface UpdateEffectResult {
+  actorId: string;
+  effectId: string;
+  name: string;
+}
+```
+
+**Example:**
+```json
+// Command - disable an effect
+{ "id": "1", "type": "update-actor-effect", "params": { "actorId": "abc123", "effectId": "effect-001", "disabled": true } }
+
+// Response
+{ "id": "1", "success": true, "data": { "actorId": "abc123", "effectId": "effect-001", "name": "Bless" } }
+```
+
+---
+
 ## Error Handling
 
 On error, response includes `success: false` and `error` message:

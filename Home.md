@@ -9,7 +9,7 @@ This module provides bidirectional communication between Foundry VTT and externa
 | Direction | Protocol | Purpose |
 |-----------|----------|---------|
 | **Outbound** | REST API | Sends world data (journals, actors, scenes, items) to external server |
-| **Inbound** | WebSocket | Receives commands from external server (dice rolls, combat, tokens) |
+| **Inbound** | WebSocket | Receives commands from external server (dice rolls, combat, tokens, items, effects) |
 
 ## Use Cases
 
@@ -64,6 +64,19 @@ After installation:
 
 - **Foundry VTT**: v11, v12, v13
 - **Game Systems**: D&D 5e (optimized), others supported
+
+## WebSocket Commands Overview
+
+| Category | Commands |
+|----------|----------|
+| **Dice** | `roll-dice`, `roll-skill`, `roll-save`, `roll-ability`, `roll-attack`, `roll-damage` |
+| **Journal** | `create-journal`, `update-journal`, `delete-journal`, `create-journal-page`, `update-journal-page`, `delete-journal-page` |
+| **Combat** | `create-combat`, `add-combatant`, `remove-combatant`, `start-combat`, `end-combat`, `delete-combat`, `next-turn`, `previous-turn`, `get-combat-state` |
+| **Initiative** | `roll-initiative`, `set-initiative`, `roll-all-initiative` |
+| **Combatant** | `update-combatant`, `set-combatant-defeated`, `toggle-combatant-visibility` |
+| **Token** | `create-token`, `delete-token`, `move-token`, `update-token`, `get-scene-tokens` |
+| **Item** | `get-actor-items`, `use-item` |
+| **Effect** | `get-actor-effects`, `toggle-actor-status`, `add-actor-effect`, `remove-actor-effect`, `update-actor-effect` |
 
 ## Documentation
 
