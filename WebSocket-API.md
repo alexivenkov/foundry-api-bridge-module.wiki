@@ -175,6 +175,149 @@ interface RollDamageParams {
 
 ---
 
+### Actor Management
+
+#### create-actor
+
+Create a new actor in the world.
+
+**Params:**
+```typescript
+interface CreateActorParams {
+  name: string;
+  type: string;           // "character", "npc", "vehicle", etc.
+  folder?: string;        // Folder ID
+  img?: string;           // Portrait image path
+  system?: object;        // System-specific data (abilities, hp, etc.)
+}
+```
+
+**Result:**
+```typescript
+interface ActorResult {
+  id: string;
+  uuid: string;
+  name: string;
+  type: string;
+  img: string;
+  folder: string | null;
+}
+```
+
+**Example:**
+```json
+// Command - create NPC
+{
+  "id": "1",
+  "type": "create-actor",
+  "params": {
+    "name": "Goblin Archer",
+    "type": "npc",
+    "system": {
+      "abilities": { "str": { "value": 8 }, "dex": { "value": 14 } },
+      "attributes": { "hp": { "value": 7, "max": 7 } }
+    }
+  }
+}
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "id": "actor-xyz",
+    "uuid": "Actor.actor-xyz",
+    "name": "Goblin Archer",
+    "type": "npc",
+    "img": "icons/svg/mystery-man.svg",
+    "folder": null
+  }
+}
+```
+
+---
+
+#### create-actor-from-compendium
+
+Import actor from a compendium pack.
+
+**Params:**
+```typescript
+interface CreateActorFromCompendiumParams {
+  packId: string;         // Compendium ID, e.g., "dnd5e.monsters"
+  actorId: string;        // Actor ID within compendium
+  name?: string;          // Override name
+  folder?: string;        // Target folder ID
+}
+```
+
+**Result:** `ActorResult`
+
+**Example:**
+```json
+// Command - import Goblin from SRD
+{
+  "id": "1",
+  "type": "create-actor-from-compendium",
+  "params": {
+    "packId": "dnd5e.monsters",
+    "actorId": "goblin-id-in-compendium",
+    "name": "Sneaky Goblin"
+  }
+}
+```
+
+---
+
+#### update-actor
+
+Update actor properties.
+
+**Params:**
+```typescript
+interface UpdateActorParams {
+  actorId: string;
+  name?: string;
+  img?: string;
+  folder?: string;
+  system?: object;        // Partial update of system data
+}
+```
+
+**Result:** `ActorResult`
+
+**Example:**
+```json
+// Command - update HP
+{
+  "id": "1",
+  "type": "update-actor",
+  "params": {
+    "actorId": "abc123",
+    "system": {
+      "attributes": { "hp": { "value": 25 } }
+    }
+  }
+}
+```
+
+---
+
+#### delete-actor
+
+Delete actor from the world.
+
+**Params:**
+```typescript
+interface DeleteActorParams {
+  actorId: string;
+}
+```
+
+**Result:** `DeleteResult`
+
+---
+
 ### Journal Management
 
 #### create-journal
@@ -769,6 +912,190 @@ interface ActivityInfo {
     "chatMessageId": "msg-xyz"
   }
 }
+```
+
+---
+
+#### add-item-to-actor
+
+Create a new item directly in an actor's inventory.
+
+**Params:**
+```typescript
+interface AddItemToActorParams {
+  actorId: string;
+  name: string;
+  type: string;              // "weapon", "equipment", "consumable", "loot", "spell", etc.
+  img?: string;              // Item icon path
+  system?: ItemSystemData;   // System-specific data
+}
+
+interface ItemSystemData {
+  description?: { value: string };
+  quantity?: number;
+  weight?: { value: number; units?: string };
+  price?: { value: number; denomination?: string };
+  rarity?: string;           // "common", "uncommon", "rare", "veryRare", "legendary"
+  identified?: boolean;
+  equipped?: boolean;
+  attunement?: number;
+}
+```
+
+**Result:**
+```typescript
+interface ItemResult {
+  id: string;
+  name: string;
+  type: string;
+  img: string;
+  actorId: string;
+  actorName: string;
+}
+```
+
+**Example:**
+```json
+// Command - give 50 gold pieces
+{
+  "id": "1",
+  "type": "add-item-to-actor",
+  "params": {
+    "actorId": "abc123",
+    "name": "Gold Coins",
+    "type": "loot",
+    "system": {
+      "quantity": 50,
+      "price": { "value": 1, "denomination": "gp" }
+    }
+  }
+}
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "id": "item-new-001",
+    "name": "Gold Coins",
+    "type": "loot",
+    "img": "icons/commodities/currency/coins-gold.png",
+    "actorId": "abc123",
+    "actorName": "Aragorn"
+  }
+}
+```
+
+---
+
+#### add-item-from-compendium
+
+Add an item from a compendium pack to an actor's inventory. Useful for giving standard SRD equipment, weapons, potions, etc.
+
+**Params:**
+```typescript
+interface AddItemFromCompendiumParams {
+  actorId: string;
+  packId: string;      // Compendium ID, e.g., "dnd5e.items"
+  itemId: string;      // Item ID within compendium
+  name?: string;       // Override item name
+  quantity?: number;   // Override quantity
+}
+```
+
+**Result:** `ItemResult`
+
+**Example:**
+```json
+// Command - give Healing Potion from SRD
+{
+  "id": "1",
+  "type": "add-item-from-compendium",
+  "params": {
+    "actorId": "abc123",
+    "packId": "dnd5e.items",
+    "itemId": "potion-of-healing-id",
+    "quantity": 3
+  }
+}
+
+// Command - give custom-named weapon
+{
+  "id": "2",
+  "type": "add-item-from-compendium",
+  "params": {
+    "actorId": "abc123",
+    "packId": "dnd5e.items",
+    "itemId": "longsword-id",
+    "name": "Flame Tongue Longsword"
+  }
+}
+```
+
+---
+
+#### update-actor-item
+
+Update an existing item in an actor's inventory.
+
+**Params:**
+```typescript
+interface UpdateActorItemParams {
+  actorId: string;
+  itemId: string;
+  name?: string;
+  img?: string;
+  system?: Partial<ItemSystemData>;  // Partial update
+}
+```
+
+**Result:** `ItemResult`
+
+**Example:**
+```json
+// Command - update quantity (consume 2 potions)
+{
+  "id": "1",
+  "type": "update-actor-item",
+  "params": {
+    "actorId": "abc123",
+    "itemId": "potion-item-id",
+    "system": { "quantity": 1 }
+  }
+}
+
+// Command - equip item
+{
+  "id": "2",
+  "type": "update-actor-item",
+  "params": {
+    "actorId": "abc123",
+    "itemId": "armor-item-id",
+    "system": { "equipped": true }
+  }
+}
+```
+
+---
+
+#### delete-actor-item
+
+Remove an item from an actor's inventory.
+
+**Params:**
+```typescript
+interface DeleteActorItemParams {
+  actorId: string;
+  itemId: string;
+}
+```
+
+**Result:** `DeleteResult`
+
+**Example:**
+```json
+{ "id": "1", "type": "delete-actor-item", "params": { "actorId": "abc123", "itemId": "broken-sword-id" } }
+{ "id": "1", "success": true, "data": { "deleted": true } }
 ```
 
 ---
