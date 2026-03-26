@@ -9,7 +9,7 @@ This module provides bidirectional communication between Foundry VTT and externa
 | Direction | Protocol | Purpose |
 |-----------|----------|---------|
 | **Outbound** | REST API | Sends world data (journals, actors, scenes, items) to external server |
-| **Inbound** | WebSocket | Receives commands from external server (dice rolls, combat, tokens, items, effects) |
+| **Inbound** | WebSocket | Receives commands from external server (dice rolls, combat, tokens, scenes, items, effects) |
 
 ## Use Cases
 
@@ -75,6 +75,7 @@ After installation:
 | **Initiative** | `roll-initiative`, `set-initiative`, `roll-all-initiative` |
 | **Combatant** | `update-combatant`, `set-combatant-defeated`, `toggle-combatant-visibility` |
 | **Token** | `create-token`, `delete-token`, `move-token`, `update-token`, `get-scene-tokens` |
+| **Scene** | `get-scene`, `get-scenes-list`, `activate-scene` |
 | **Item** | `get-actor-items`, `use-item` |
 | **Effect** | `get-actor-effects`, `toggle-actor-status`, `add-actor-effect`, `remove-actor-effect`, `update-actor-effect` |
 

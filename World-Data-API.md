@@ -108,6 +108,32 @@ interface SceneData {
   img: string;           // Background image
   width: number;         // Scene dimensions in pixels
   height: number;
+  grid: SceneGrid;       // Grid configuration
+  darkness: number;      // Darkness level (0 = bright, 1 = fully dark)
+  notes: SceneNote[];    // Map pins / notes
+  walls: SceneWall[];    // Wall segments (movement, vision, doors)
+}
+
+interface SceneGrid {
+  size: number;          // Grid size in pixels (default: 100)
+  type: number;          // 1 = square, 2 = hex rows, 3 = hex columns, etc.
+  units: string;         // Distance units (e.g., "ft", "m")
+  distance: number;      // Distance per grid square (e.g., 5 for 5ft)
+}
+
+interface SceneNote {
+  x: number;             // X position in pixels
+  y: number;             // Y position in pixels
+  text: string;          // Note text content
+  label: string;         // Display label
+  entryId: string | null; // Linked journal entry ID (null if unlinked)
+}
+
+interface SceneWall {
+  c: number[];           // Coordinates [x1, y1, x2, y2]
+  move: number;          // Movement restriction (0 = none, 20 = normal)
+  sense: number;         // Sensory restriction (0 = none, 20 = normal)
+  door: number;          // Door type (0 = none, 1 = door, 2 = secret)
 }
 ```
 
@@ -205,7 +231,28 @@ interface CompendiumMetadata {
       ]
     }
   ],
-  "scenes": [],
+  "scenes": [
+    {
+      "id": "scene1",
+      "uuid": "Scene.scene1",
+      "name": "Tavern - Ground Floor",
+      "active": true,
+      "folder": "Locations",
+      "img": "scenes/tavern.jpg",
+      "width": 4000,
+      "height": 3000,
+      "grid": { "size": 100, "type": 1, "units": "ft", "distance": 5 },
+      "darkness": 0.3,
+      "notes": [
+        { "x": 500, "y": 300, "text": "Bar counter", "label": "Bar", "entryId": null },
+        { "x": 1200, "y": 800, "text": "Secret trapdoor to cellar", "label": "Trapdoor", "entryId": "journal-cellar" }
+      ],
+      "walls": [
+        { "c": [0, 0, 4000, 0], "move": 20, "sense": 20, "door": 0 },
+        { "c": [800, 500, 800, 700], "move": 20, "sense": 20, "door": 1 }
+      ]
+    }
+  ],
   "items": [],
   "compendiumMeta": [
     {

@@ -784,6 +784,169 @@ interface SceneTokensResult {
 
 ---
 
+### Scene Management
+
+#### get-scene
+
+Get detailed information about a scene, including grid configuration, darkness, notes, walls, and token count.
+
+**Params:**
+```typescript
+interface GetSceneParams {
+  sceneId?: string;      // Defaults to active scene
+}
+```
+
+**Result:**
+```typescript
+interface SceneDetailResult {
+  id: string;
+  name: string;
+  active: boolean;
+  img: string;
+  width: number;
+  height: number;
+  grid: {
+    size: number;        // Grid size in pixels (default: 100)
+    type: number;        // 1 = square, 2 = hex rows, 3 = hex columns
+    units: string;       // "ft", "m", etc.
+    distance: number;    // Distance per grid square (e.g., 5)
+  };
+  darkness: number;      // 0 (bright) to 1 (fully dark)
+  notes: SceneNote[];
+  walls: SceneWall[];
+  tokenCount: number;
+}
+
+interface SceneNote {
+  x: number;
+  y: number;
+  text: string;
+  label: string;
+  entryId: string | null;
+}
+
+interface SceneWall {
+  c: number[];           // [x1, y1, x2, y2]
+  move: number;          // 0 = none, 20 = blocks movement
+  sense: number;         // 0 = none, 20 = blocks vision
+  door: number;          // 0 = wall, 1 = door, 2 = secret door
+}
+```
+
+**Example:**
+```json
+// Command - get active scene
+{ "id": "1", "type": "get-scene", "params": {} }
+
+// Command - get specific scene
+{ "id": "2", "type": "get-scene", "params": { "sceneId": "scene-abc" } }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "id": "scene-abc",
+    "name": "Tavern - Ground Floor",
+    "active": true,
+    "img": "scenes/tavern.jpg",
+    "width": 4000,
+    "height": 3000,
+    "grid": { "size": 100, "type": 1, "units": "ft", "distance": 5 },
+    "darkness": 0.3,
+    "notes": [
+      { "x": 500, "y": 300, "text": "Bar counter", "label": "Bar", "entryId": null },
+      { "x": 1200, "y": 800, "text": "Secret trapdoor", "label": "Trapdoor", "entryId": "journal-cellar" }
+    ],
+    "walls": [
+      { "c": [0, 0, 4000, 0], "move": 20, "sense": 20, "door": 0 },
+      { "c": [800, 500, 800, 700], "move": 20, "sense": 20, "door": 1 }
+    ],
+    "tokenCount": 5
+  }
+}
+```
+
+---
+
+#### get-scenes-list
+
+Get a summary list of all scenes in the world.
+
+**Params:**
+```typescript
+interface GetScenesListParams {
+  // No parameters
+}
+```
+
+**Result:**
+```typescript
+interface SceneListResult {
+  scenes: SceneSummary[];
+}
+
+interface SceneSummary {
+  id: string;
+  name: string;
+  active: boolean;
+  img: string;
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "get-scenes-list", "params": {} }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "scenes": [
+      { "id": "scene-1", "name": "Tavern - Ground Floor", "active": true, "img": "scenes/tavern.jpg" },
+      { "id": "scene-2", "name": "Dark Forest", "active": false, "img": "scenes/forest.jpg" },
+      { "id": "scene-3", "name": "Dragon's Lair", "active": false, "img": "scenes/lair.jpg" }
+    ]
+  }
+}
+```
+
+---
+
+#### activate-scene
+
+Switch the active scene. All players will be moved to this scene.
+
+**Params:**
+```typescript
+interface ActivateSceneParams {
+  sceneId: string;       // Required - scene ID to activate
+}
+```
+
+**Result:**
+```typescript
+interface ActivateSceneResult {
+  id: string;
+  name: string;
+  active: boolean;       // Always true after activation
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "activate-scene", "params": { "sceneId": "scene-2" } }
+
+// Response
+{ "id": "1", "success": true, "data": { "id": "scene-2", "name": "Dark Forest", "active": true } }
+```
+
+---
+
 ### Item Management
 
 #### get-actor-items
