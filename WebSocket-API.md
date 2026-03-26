@@ -788,7 +788,7 @@ interface SceneTokensResult {
 
 #### get-scene
 
-Get detailed information about a scene, including grid configuration, darkness, notes, walls, and token count.
+Get detailed information about a scene, including grid, darkness, notes, walls, lights, tiles, drawings, regions, and tokens with grid coordinates.
 
 **Params:**
 ```typescript
@@ -815,7 +815,11 @@ interface SceneDetailResult {
   darkness: number;      // 0 (bright) to 1 (fully dark)
   notes: SceneNote[];
   walls: SceneWall[];
-  tokenCount: number;
+  lights: SceneLight[];
+  tiles: SceneTile[];
+  drawings: SceneDrawing[];
+  regions: SceneRegion[];
+  tokens: SceneTokenSummary[];
 }
 
 interface SceneNote {
@@ -831,6 +835,63 @@ interface SceneWall {
   move: number;          // 0 = none, 20 = blocks movement
   sense: number;         // 0 = none, 20 = blocks vision
   door: number;          // 0 = wall, 1 = door, 2 = secret door
+}
+
+interface SceneLight {
+  x: number;
+  y: number;
+  bright: number;        // Bright light radius in grid units
+  dim: number;           // Dim light radius in grid units
+  color: string | null;  // e.g., "#ff9900", null = white
+  angle: number;         // Emission angle (360 = omnidirectional)
+  walls: boolean;        // Blocked by walls
+  hidden: boolean;
+}
+
+interface SceneTile {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  img: string;           // Image file path
+  hidden: boolean;
+  elevation: number;
+  rotation: number;      // Degrees
+}
+
+interface SceneDrawing {
+  x: number;
+  y: number;
+  shape: {
+    type: string;        // "r" = rectangle, "e" = ellipse, "p" = polygon, "f" = freehand
+    width: number;
+    height: number;
+    points: number[];    // Vertex coordinates [x1,y1,x2,y2,...] for polygon/freehand
+  };
+  text: string;
+  hidden: boolean;
+  fillColor: string | null;
+  strokeColor: string | null;
+}
+
+interface SceneRegion {
+  id: string;
+  name: string;          // e.g., "Throne Room", "Trap Zone"
+  color: string | null;
+  shapes: Array<{ type: string }>;
+}
+
+interface SceneTokenSummary {
+  id: string;
+  name: string;
+  actorId: string | null;
+  gridX: number;         // Grid position (Math.floor(x / gridSize))
+  gridY: number;
+  x: number;             // Original pixel position
+  y: number;
+  elevation: number;
+  hidden: boolean;
+  disposition: number;   // -1: hostile, 0: neutral, 1: friendly
 }
 ```
 
@@ -863,7 +924,22 @@ interface SceneWall {
       { "c": [0, 0, 4000, 0], "move": 20, "sense": 20, "door": 0 },
       { "c": [800, 500, 800, 700], "move": 20, "sense": 20, "door": 1 }
     ],
-    "tokenCount": 5
+    "lights": [
+      { "x": 500, "y": 500, "bright": 20, "dim": 40, "color": "#ff9900", "angle": 360, "walls": true, "hidden": false }
+    ],
+    "tiles": [
+      { "x": 200, "y": 300, "width": 100, "height": 100, "img": "tiles/table.png", "hidden": false, "elevation": 0, "rotation": 0 }
+    ],
+    "drawings": [
+      { "x": 400, "y": 400, "shape": { "type": "r", "width": 200, "height": 100, "points": [] }, "text": "", "hidden": false, "fillColor": "#00ff00", "strokeColor": "#000000" }
+    ],
+    "regions": [
+      { "id": "region1", "name": "Trap Zone", "color": "#ff0000", "shapes": [{ "type": "rectangle" }] }
+    ],
+    "tokens": [
+      { "id": "token-1", "name": "Goblin", "actorId": "actor-1", "gridX": 2, "gridY": 3, "x": 250, "y": 350, "elevation": 0, "hidden": false, "disposition": -1 },
+      { "id": "token-2", "name": "Fighter", "actorId": "actor-2", "gridX": 5, "gridY": 5, "x": 500, "y": 500, "elevation": 0, "hidden": false, "disposition": 1 }
+    ]
   }
 }
 ```

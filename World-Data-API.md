@@ -112,6 +112,10 @@ interface SceneData {
   darkness: number;      // Darkness level (0 = bright, 1 = fully dark)
   notes: SceneNote[];    // Map pins / notes
   walls: SceneWall[];    // Wall segments (movement, vision, doors)
+  lights: SceneLight[];  // Light sources
+  tiles: SceneTile[];    // Tile images (furniture, decorations)
+  drawings: SceneDrawing[]; // Drawn shapes and text
+  regions: SceneRegion[];   // Named regions (v13)
 }
 
 interface SceneGrid {
@@ -134,6 +138,50 @@ interface SceneWall {
   move: number;          // Movement restriction (0 = none, 20 = normal)
   sense: number;         // Sensory restriction (0 = none, 20 = normal)
   door: number;          // Door type (0 = none, 1 = door, 2 = secret)
+}
+
+interface SceneLight {
+  x: number;             // Position in pixels
+  y: number;
+  bright: number;        // Bright light radius in grid units
+  dim: number;           // Dim light radius in grid units
+  color: string | null;  // Light color (e.g., "#ff9900"), null = white
+  angle: number;         // Emission angle in degrees (360 = omnidirectional)
+  walls: boolean;        // Whether light is blocked by walls
+  hidden: boolean;       // Hidden from players
+}
+
+interface SceneTile {
+  x: number;             // Position in pixels
+  y: number;
+  width: number;         // Size in pixels
+  height: number;
+  img: string;           // Image file path
+  hidden: boolean;
+  elevation: number;     // Layer/elevation level
+  rotation: number;      // Rotation in degrees
+}
+
+interface SceneDrawing {
+  x: number;             // Position in pixels
+  y: number;
+  shape: {
+    type: string;        // "r" = rectangle, "e" = ellipse, "p" = polygon, "f" = freehand
+    width: number;
+    height: number;
+    points: number[];    // Vertex coordinates for polygon/freehand [x1,y1,x2,y2,...]
+  };
+  text: string;          // Text content (may be empty)
+  hidden: boolean;
+  fillColor: string | null;
+  strokeColor: string | null;
+}
+
+interface SceneRegion {
+  id: string;
+  name: string;          // Human-readable name (e.g., "Throne Room", "Trap Zone")
+  color: string | null;
+  shapes: Array<{ type: string }>;  // Geometric shapes defining the region
 }
 ```
 
@@ -250,6 +298,18 @@ interface CompendiumMetadata {
       "walls": [
         { "c": [0, 0, 4000, 0], "move": 20, "sense": 20, "door": 0 },
         { "c": [800, 500, 800, 700], "move": 20, "sense": 20, "door": 1 }
+      ],
+      "lights": [
+        { "x": 500, "y": 500, "bright": 20, "dim": 40, "color": "#ff9900", "angle": 360, "walls": true, "hidden": false }
+      ],
+      "tiles": [
+        { "x": 200, "y": 300, "width": 100, "height": 100, "img": "tiles/table.png", "hidden": false, "elevation": 0, "rotation": 0 }
+      ],
+      "drawings": [
+        { "x": 400, "y": 400, "shape": { "type": "r", "width": 200, "height": 100, "points": [] }, "text": "", "hidden": false, "fillColor": "#00ff00", "strokeColor": "#000000" }
+      ],
+      "regions": [
+        { "id": "region1", "name": "Trap Zone", "color": "#ff0000", "shapes": [{ "type": "rectangle" }] }
       ]
     }
   ],
