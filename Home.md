@@ -76,7 +76,7 @@ After installation:
 | **Combatant** | `update-combatant`, `set-combatant-defeated`, `toggle-combatant-visibility` |
 | **Token** | `create-token`, `delete-token`, `move-token`, `update-token`, `get-scene-tokens` |
 | **Scene** | `get-scene`, `get-scenes-list`, `activate-scene` |
-| **Item** | `get-actor-items`, `use-item` |
+| **Item** | `get-actor-items`, `use-item`, `activate-item`, `add-item-to-actor`, `add-item-from-compendium`, `update-actor-item`, `delete-actor-item` |
 | **Effect** | `get-actor-effects`, `toggle-actor-status`, `add-actor-effect`, `remove-actor-effect`, `update-actor-effect` |
 
 ## Documentation

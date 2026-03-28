@@ -1155,6 +1155,96 @@ interface ActivityInfo {
 
 ---
 
+#### activate-item
+
+Activate an item natively, triggering the full Foundry automation pipeline. Unlike `use-item`, this command does not suppress hooks or dialogs, allowing automation modules like **Midi-QOL** to intercept the call and execute the full combat sequence (attack roll → AC check → damage → HP reduction → effects).
+
+Supports programmatic targeting — set `targetTokenIds` so automation modules know which tokens to resolve attacks against.
+
+**Params:**
+```typescript
+interface ActivateItemParams {
+  actorId: string;
+  itemId: string;
+  activityId?: string;       // Specific activity ID
+  activityType?: string;     // Activity type: "attack", "damage", "save", "heal"
+  targetTokenIds?: string[]; // Token IDs to target before activation
+}
+```
+
+**Result:**
+```typescript
+interface ActivateItemResult {
+  itemId: string;
+  itemName: string;
+  itemType: string;
+  activityUsed?: ActivityInfo;
+  activated: boolean;        // Always true on success
+  targetsSet: number;        // Number of targets set (0 if none provided)
+}
+```
+
+**Difference from `use-item`:**
+
+| | `use-item` | `activate-item` |
+|---|---|---|
+| Hooks/dialogs | Suppressed | Native (not suppressed) |
+| Midi-QOL | Does not trigger | Full pipeline |
+| Targeting | Not supported | `targetTokenIds` |
+| Returns rolls | Yes (`data.rolls[]`) | No (automation modules handle it) |
+| Use case | Silent/programmatic | Combat actions with visualization |
+
+**Examples:**
+```json
+// Melee attack with one target
+{
+  "id": "1",
+  "type": "activate-item",
+  "params": {
+    "actorId": "goblin-actor",
+    "itemId": "scimitar-id",
+    "targetTokenIds": ["fighter-token"]
+  }
+}
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "itemId": "scimitar-id",
+    "itemName": "Scimitar",
+    "itemType": "weapon",
+    "activityUsed": { "id": "act-1", "name": "Attack", "type": "attack" },
+    "activated": true,
+    "targetsSet": 1
+  }
+}
+
+// Fireball targeting multiple tokens
+{
+  "id": "2",
+  "type": "activate-item",
+  "params": {
+    "actorId": "wizard-actor",
+    "itemId": "fireball-id",
+    "targetTokenIds": ["goblin-1", "goblin-2", "goblin-3"]
+  }
+}
+
+// Use potion (no target needed)
+{
+  "id": "3",
+  "type": "activate-item",
+  "params": {
+    "actorId": "fighter-actor",
+    "itemId": "healing-potion-id"
+  }
+}
+```
+
+---
+
 #### add-item-to-actor
 
 Create a new item directly in an actor's inventory.
