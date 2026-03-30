@@ -1157,46 +1157,96 @@ interface ActivityInfo {
 
 #### activate-item
 
-Activate an item natively, triggering the full Foundry automation pipeline. Unlike `use-item`, this command does not suppress hooks or dialogs, allowing automation modules like **Midi-QOL** to intercept the call and execute the full combat sequence (attack roll → AC check → damage → HP reduction → effects).
+Activate an item natively, triggering the full Foundry automation pipeline. Unlike `use-item`, this command does **not** suppress hooks or dialogs, allowing automation modules like **Midi-QOL** to intercept the call and execute the full combat sequence (attack roll → AC check → damage → HP reduction → effects).
 
 Supports programmatic targeting — set `targetTokenIds` so automation modules know which tokens to resolve attacks against.
 
 **Params:**
 ```typescript
 interface ActivateItemParams {
-  actorId: string;
-  itemId: string;
-  activityId?: string;       // Specific activity ID
-  activityType?: string;     // Activity type: "attack", "damage", "save", "heal"
-  targetTokenIds?: string[]; // Token IDs to target before activation
+  actorId: string;           // ID of the actor using the item
+  itemId: string;            // ID of the item in the actor's inventory
+  activityId?: string;       // Specific activity ID (D&D 5e 2024 activities system)
+  activityType?: string;     // Activity type filter: "attack", "damage", "save", "heal", "check", "utility"
+  targetTokenIds?: string[]; // Token IDs on the active scene to set as targets before activation
 }
 ```
 
 **Result:**
 ```typescript
 interface ActivateItemResult {
-  itemId: string;
-  itemName: string;
-  itemType: string;
-  activityUsed?: ActivityInfo;
+  itemId: string;            // ID of the used item
+  itemName: string;          // Display name of the item (e.g., "Longsword", "Fireball")
+  itemType: string;          // Item type: "weapon", "spell", "consumable", "equipment", "feat", etc.
+  activityUsed?: ActivityInfo; // Present when item has D&D 5e activities. Absent when item has no activities.
   activated: boolean;        // Always true on success
-  targetsSet: number;        // Number of targets set (0 if none provided)
+  targetsSet: number;        // Number of targets set before activation (0 if targetTokenIds not provided)
+  rolls: RollResult[];       // Dice rolls returned by Foundry's native item.use() / activity.use()
+  chatMessageId?: string;    // ID of the chat message created in Foundry. Present when Foundry creates a chat card.
+  workflow?: MidiWorkflowResult; // Midi-QOL automation results. ONLY present when Midi-QOL module is installed and active.
+}
+
+interface ActivityInfo {
+  id: string;                // Activity ID within the item
+  name: string;              // Activity display name (e.g., "Attack", "Cast", "Heal")
+  type: string;              // Activity type: "attack", "damage", "save", "heal", "check", "utility"
+}
+
+interface RollResult {
+  total: number;             // Final roll total (e.g., 18 for "1d20+5" roll of 13)
+  formula: string;           // Roll formula as string (e.g., "1d20+5", "2d6+3")
+  dice: DiceResult[];        // Individual dice breakdowns
+  isCritical?: boolean;      // true if natural 20 on d20 attack roll
+  isFumble?: boolean;        // true if natural 1 on d20 attack roll
+}
+
+interface DiceResult {
+  type: string;              // Dice type: "d20", "d6", "d8", "d10", "d12", etc.
+  count: number;             // Number of dice rolled (e.g., 2 for "2d6")
+  results: number[];         // Individual die results (e.g., [4, 6] for 2d6)
+}
+
+interface MidiWorkflowResult {
+  attackTotal: number | undefined;      // Total attack roll value. undefined for non-attack items (potions, spells with saves only).
+  damageTotal: number | undefined;      // Total damage dealt. undefined if attack missed or no damage component.
+  isCritical: boolean;                  // true if the attack was a critical hit (natural 20)
+  isFumble: boolean;                    // true if the attack was a fumble (natural 1)
+  hitTargetIds: string[];               // Token IDs that were HIT by the attack. Empty array if attack missed or spell with saves.
+  saveTargetIds: string[];              // Token IDs that SUCCEEDED their saving throw. For spells like Fireball.
+  failedSaveTargetIds: string[];        // Token IDs that FAILED their saving throw. These take full damage/effects.
 }
 ```
+
+**Presence rules for optional fields:**
+
+| Field | When present | When absent |
+|---|---|---|
+| `activityUsed` | Item has D&D 5e activities | Item has no activities (falls back to `item.use()`) |
+| `chatMessageId` | Foundry created a chat card | No chat message was created |
+| `rolls[]` | Always present | Empty array `[]` if no rolls (Midi-QOL handles rolling) |
+| `workflow` | Midi-QOL module is installed, active, and completed | Midi-QOL not installed, inactive, or timed out (5s) |
+| `workflow.attackTotal` | Attack item (weapon, spell attack) | Non-attack items (potion, spell with save only) |
+| `workflow.damageTotal` | Attack hit or AoE damage applied | Attack missed with no damage |
 
 **Difference from `use-item`:**
 
 | | `use-item` | `activate-item` |
 |---|---|---|
-| Hooks/dialogs | Suppressed | Native (not suppressed) |
-| Midi-QOL | Does not trigger | Full pipeline |
-| Targeting | Not supported | `targetTokenIds` |
-| Returns rolls | Yes (`data.rolls[]`) | No (automation modules handle it) |
-| Use case | Silent/programmatic | Combat actions with visualization |
+| Foundry hooks | Suppressed (`configure: false`, `shiftKey: true`) | Native (not suppressed) |
+| Midi-QOL | Does not trigger | Full automation pipeline |
+| Targeting | Not supported | `targetTokenIds` sets targets before activation |
+| Returns rolls | Always (from suppressed Foundry call) | From native call + Midi-QOL workflow data |
+| Dialogs | Suppressed | May appear (native Foundry behavior) |
+| Use case | Silent/programmatic operations | Combat actions, spellcasting, item usage with full visualization |
+
+**Midi-QOL detection:** The module checks `game.modules.get('midi-qol')?.active` before activation. If Midi-QOL is active, it registers a `Hooks.once('midi-qol.RollComplete')` listener before calling `use()`, then awaits the workflow result with a 5-second timeout. If Midi-QOL is not installed, no hooks are registered and `workflow` will be absent — zero overhead.
 
 **Examples:**
+
 ```json
-// Melee attack with one target
+// === Melee attack with Midi-QOL active ===
+
+// Command
 {
   "id": "1",
   "type": "activate-item",
@@ -1207,7 +1257,7 @@ interface ActivateItemResult {
   }
 }
 
-// Response
+// Response — attack HIT
 {
   "id": "1",
   "success": true,
@@ -1217,13 +1267,83 @@ interface ActivateItemResult {
     "itemType": "weapon",
     "activityUsed": { "id": "act-1", "name": "Attack", "type": "attack" },
     "activated": true,
-    "targetsSet": 1
+    "targetsSet": 1,
+    "rolls": [
+      {
+        "total": 17,
+        "formula": "1d20+4",
+        "dice": [{ "type": "d20", "count": 1, "results": [13] }]
+      }
+    ],
+    "chatMessageId": "msg-abc",
+    "workflow": {
+      "attackTotal": 17,
+      "damageTotal": 8,
+      "isCritical": false,
+      "isFumble": false,
+      "hitTargetIds": ["fighter-token"],
+      "saveTargetIds": [],
+      "failedSaveTargetIds": []
+    }
   }
 }
 
-// Fireball targeting multiple tokens
+// === Critical hit ===
 {
   "id": "2",
+  "success": true,
+  "data": {
+    "itemId": "scimitar-id",
+    "itemName": "Scimitar",
+    "itemType": "weapon",
+    "activityUsed": { "id": "act-1", "name": "Attack", "type": "attack" },
+    "activated": true,
+    "targetsSet": 1,
+    "rolls": [
+      { "total": 24, "formula": "1d20+4", "dice": [{ "type": "d20", "count": 1, "results": [20] }], "isCritical": true }
+    ],
+    "chatMessageId": "msg-def",
+    "workflow": {
+      "attackTotal": 24,
+      "damageTotal": 14,
+      "isCritical": true,
+      "isFumble": false,
+      "hitTargetIds": ["fighter-token"],
+      "saveTargetIds": [],
+      "failedSaveTargetIds": []
+    }
+  }
+}
+
+// === Attack MISSED ===
+{
+  "id": "3",
+  "success": true,
+  "data": {
+    "itemId": "scimitar-id",
+    "itemName": "Scimitar",
+    "itemType": "weapon",
+    "activityUsed": { "id": "act-1", "name": "Attack", "type": "attack" },
+    "activated": true,
+    "targetsSet": 1,
+    "rolls": [
+      { "total": 8, "formula": "1d20+4", "dice": [{ "type": "d20", "count": 1, "results": [4] }] }
+    ],
+    "chatMessageId": "msg-ghi",
+    "workflow": {
+      "attackTotal": 8,
+      "isCritical": false,
+      "isFumble": false,
+      "hitTargetIds": [],
+      "saveTargetIds": [],
+      "failedSaveTargetIds": []
+    }
+  }
+}
+
+// === Fireball (save-based AoE) with Midi-QOL ===
+{
+  "id": "4",
   "type": "activate-item",
   "params": {
     "actorId": "wizard-actor",
@@ -1232,13 +1352,72 @@ interface ActivateItemResult {
   }
 }
 
-// Use potion (no target needed)
+// Response — 2 failed saves, 1 saved
 {
-  "id": "3",
+  "id": "4",
+  "success": true,
+  "data": {
+    "itemId": "fireball-id",
+    "itemName": "Fireball",
+    "itemType": "spell",
+    "activityUsed": { "id": "act-1", "name": "Cast", "type": "save" },
+    "activated": true,
+    "targetsSet": 3,
+    "rolls": [],
+    "chatMessageId": "msg-jkl",
+    "workflow": {
+      "damageTotal": 28,
+      "isCritical": false,
+      "isFumble": false,
+      "hitTargetIds": [],
+      "saveTargetIds": ["goblin-2"],
+      "failedSaveTargetIds": ["goblin-1", "goblin-3"]
+    }
+  }
+}
+
+// === Healing Potion (no target, no Midi-QOL workflow) ===
+{
+  "id": "5",
   "type": "activate-item",
   "params": {
     "actorId": "fighter-actor",
     "itemId": "healing-potion-id"
+  }
+}
+
+// Response — no targets, basic rolls only
+{
+  "id": "5",
+  "success": true,
+  "data": {
+    "itemId": "healing-potion-id",
+    "itemName": "Potion of Healing",
+    "itemType": "consumable",
+    "activated": true,
+    "targetsSet": 0,
+    "rolls": [
+      { "total": 7, "formula": "2d4+2", "dice": [{ "type": "d4", "count": 2, "results": [3, 2] }] }
+    ],
+    "chatMessageId": "msg-mno"
+  }
+}
+
+// === Without Midi-QOL installed (vanilla Foundry) ===
+{
+  "id": "6",
+  "success": true,
+  "data": {
+    "itemId": "scimitar-id",
+    "itemName": "Scimitar",
+    "itemType": "weapon",
+    "activityUsed": { "id": "act-1", "name": "Attack", "type": "attack" },
+    "activated": true,
+    "targetsSet": 1,
+    "rolls": [
+      { "total": 15, "formula": "1d20+4", "dice": [{ "type": "d20", "count": 1, "results": [11] }] }
+    ],
+    "chatMessageId": "msg-pqr"
   }
 }
 ```
