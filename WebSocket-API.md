@@ -175,7 +175,177 @@ interface RollDamageParams {
 
 ---
 
+### World Info
+
+#### get-world-info
+
+Get information about the current Foundry world, system, version, entity counts, and available compendiums.
+
+**Params:**
+```typescript
+// No parameters required
+interface GetWorldInfoParams {}
+```
+
+**Result:**
+```typescript
+interface WorldInfoResult {
+  world: WorldInfoData;
+  counts: WorldCounts;
+  compendiumMeta: CompendiumMetaSummary[];
+}
+
+interface WorldInfoData {
+  id: string;
+  title: string;
+  system: string;            // e.g., "dnd5e"
+  systemVersion: string;     // e.g., "4.3.0"
+  foundryVersion: string;    // e.g., "13.331"
+}
+
+interface WorldCounts {
+  journals: number;
+  actors: number;
+  items: number;
+  scenes: number;
+}
+
+interface CompendiumMetaSummary {
+  id: string;                // e.g., "dnd5e.monsters"
+  label: string;             // e.g., "Monsters (SRD)"
+  type: string;              // "Actor", "Item", "JournalEntry", etc.
+  system: string;
+  count: number;             // Number of entries in the compendium
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "get-world-info", "params": {} }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "world": {
+      "id": "my-campaign",
+      "title": "Curse of Strahd",
+      "system": "dnd5e",
+      "systemVersion": "4.3.0",
+      "foundryVersion": "13.331"
+    },
+    "counts": { "journals": 42, "actors": 85, "items": 120, "scenes": 15 },
+    "compendiumMeta": [
+      { "id": "dnd5e.monsters", "label": "Monsters (SRD)", "type": "Actor", "system": "dnd5e", "count": 325 },
+      { "id": "dnd5e.items", "label": "Items (SRD)", "type": "Item", "system": "dnd5e", "count": 680 }
+    ]
+  }
+}
+```
+
+---
+
 ### Actor Management
+
+#### get-actors
+
+Get a summary list of all actors in the world.
+
+**Params:**
+```typescript
+// No parameters required
+interface GetActorsParams {}
+```
+
+**Result:**
+```typescript
+type GetActorsResult = ActorSummary[];
+
+interface ActorSummary {
+  id: string;
+  name: string;
+  type: string;    // "character", "npc", "vehicle", etc.
+  img: string;
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "get-actors", "params": {} }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": [
+    { "id": "actor-1", "name": "Aragorn", "type": "character", "img": "portraits/aragorn.png" },
+    { "id": "actor-2", "name": "Goblin", "type": "npc", "img": "tokens/goblin.png" }
+  ]
+}
+```
+
+---
+
+#### get-actor
+
+Get detailed information about a single actor, including system data and items.
+
+**Params:**
+```typescript
+interface GetActorParams {
+  actorId: string;
+}
+```
+
+**Result:**
+```typescript
+interface ActorDetailResult {
+  id: string;
+  name: string;
+  type: string;
+  img: string;
+  system: Record<string, unknown>;  // Full system data (abilities, HP, AC, etc.)
+  items: ItemSummary[];
+}
+
+interface ItemSummary {
+  id: string;
+  name: string;
+  type: string;
+  img: string;
+  system: Record<string, unknown>;
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "get-actor", "params": { "actorId": "actor-1" } }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "id": "actor-1",
+    "name": "Aragorn",
+    "type": "character",
+    "img": "portraits/aragorn.png",
+    "system": {
+      "abilities": { "str": { "value": 18 }, "dex": { "value": 14 } },
+      "attributes": { "hp": { "value": 85, "max": 85 }, "ac": { "value": 18 } }
+    },
+    "items": [
+      { "id": "item-1", "name": "Longsword", "type": "weapon", "img": "icons/sword.png", "system": {} }
+    ]
+  }
+}
+```
+
+---
 
 #### create-actor
 
@@ -318,7 +488,353 @@ interface DeleteActorParams {
 
 ---
 
+### Chat Messages
+
+#### send-chat-message
+
+Send a message to Foundry VTT chat. Supports in-character, out-of-character, and emote styles. Can optionally whisper to specific users.
+
+**Params:**
+```typescript
+interface SendChatMessageParams {
+  content: string;          // Message text (HTML supported)
+  speaker?: string;         // Speaker alias override
+  actorId?: string;         // Actor ID — sets speaker to actor's name
+  flavor?: string;          // Flavor text shown above the message
+  whisperTo?: string[];     // User IDs to whisper to
+  type?: 'ic' | 'ooc' | 'emote';  // Message style (default: standard)
+}
+```
+
+**Result:**
+```typescript
+interface SendChatMessageResult {
+  messageId: string;
+  sent: boolean;
+}
+```
+
+**Example:**
+```json
+// Command - in-character speech
+{
+  "id": "1",
+  "type": "send-chat-message",
+  "params": {
+    "content": "You shall not pass!",
+    "actorId": "gandalf-actor-id",
+    "type": "ic"
+  }
+}
+
+// Response
+{ "id": "1", "success": true, "data": { "messageId": "msg-001", "sent": true } }
+
+// Command - whisper to player
+{
+  "id": "2",
+  "type": "send-chat-message",
+  "params": {
+    "content": "You notice a hidden trap in the floor.",
+    "whisperTo": ["player-user-id"],
+    "flavor": "Perception DC 15"
+  }
+}
+```
+
+---
+
+#### get-chat-messages
+
+Retrieve chat messages with filtering and pagination. Returns messages from most recent, with configurable limit.
+
+**Params:**
+```typescript
+interface GetChatMessagesParams {
+  limit?: number;           // Number of messages to return (default: 20, max: 100)
+  since?: string;           // Message ID — return messages after this one
+  before?: string;          // Message ID — return messages before this one
+  includeRolls?: boolean;   // Include roll formula/total summaries (default: false)
+  authorId?: string;        // Filter by author user ID
+  actorId?: string;         // Filter by speaker actor ID
+  type?: 'ic' | 'ooc' | 'emote' | 'roll';  // Filter by message style
+  search?: string;          // Full-text search in message content
+}
+```
+
+**Result:**
+```typescript
+interface GetChatMessagesResult {
+  messages: ChatMessageData[];
+  total: number;            // Total messages in chat log
+  hasMore: boolean;         // More messages available beyond limit
+}
+
+interface ChatMessageData {
+  id: string;
+  timestamp: number;
+  author: {
+    userId: string;
+    name: string;
+  };
+  speaker: ChatMessageSpeaker;
+  content: string;          // HTML stripped to plain text
+  flavor: string | null;
+  style: 'other' | 'ooc' | 'ic' | 'emote';
+  isRoll: boolean;
+  rolls?: ChatMessageRollSummary[];   // Only when includeRolls: true
+  whisper: string[];
+  isWhisper: boolean;
+}
+
+interface ChatMessageSpeaker {
+  alias: string;
+  actorId: string | null;
+  tokenId: string | null;
+}
+
+interface ChatMessageRollSummary {
+  formula: string;
+  total: number;
+}
+```
+
+**Example:**
+```json
+// Command - get last 10 messages with rolls
+{
+  "id": "1",
+  "type": "get-chat-messages",
+  "params": { "limit": 10, "includeRolls": true }
+}
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "messages": [
+      {
+        "id": "msg-100",
+        "timestamp": 1713200000,
+        "author": { "userId": "gm-user", "name": "Game Master" },
+        "speaker": { "alias": "GM", "actorId": null, "tokenId": null },
+        "content": "Roll for initiative!",
+        "flavor": null,
+        "style": "ooc",
+        "isRoll": false,
+        "whisper": [],
+        "isWhisper": false
+      }
+    ],
+    "total": 250,
+    "hasMore": true
+  }
+}
+
+// Command - search for messages mentioning "dragon"
+{ "id": "2", "type": "get-chat-messages", "params": { "search": "dragon", "limit": 5 } }
+```
+
+---
+
+#### update-chat-message
+
+Update the content or flavor of an existing chat message.
+
+**Params:**
+```typescript
+interface UpdateChatMessageParams {
+  messageId: string;
+  content?: string;         // New message content
+  flavor?: string;          // New flavor text
+}
+```
+
+**Result:**
+```typescript
+interface SendChatMessageResult {
+  messageId: string;
+  sent: boolean;
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "update-chat-message", "params": { "messageId": "msg-100", "content": "Updated text" } }
+
+// Response
+{ "id": "1", "success": true, "data": { "messageId": "msg-100", "sent": true } }
+```
+
+---
+
+#### delete-chat-message
+
+Delete a single chat message by ID.
+
+**Params:**
+```typescript
+interface DeleteChatMessageParams {
+  messageId: string;
+}
+```
+
+**Result:** `DeleteResult`
+
+**Example:**
+```json
+{ "id": "1", "type": "delete-chat-message", "params": { "messageId": "msg-100" } }
+{ "id": "1", "success": true, "data": { "deleted": true } }
+```
+
+---
+
+#### clear-chat
+
+Delete all messages from the chat log.
+
+**Params:**
+```typescript
+// No parameters required
+```
+
+**Result:**
+```typescript
+interface ClearChatResult {
+  deletedCount: number;
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "clear-chat", "params": {} }
+
+// Response
+{ "id": "1", "success": true, "data": { "deletedCount": 142 } }
+```
+
+---
+
+#### export-chat
+
+Export the entire chat log as text or JSON.
+
+**Params:**
+```typescript
+interface ExportChatParams {
+  format?: 'text' | 'json';  // Default: 'text'
+}
+```
+
+**Result:**
+```typescript
+interface ExportChatResult {
+  content: string;           // Exported content (plain text or JSON string)
+  messageCount: number;
+}
+```
+
+**Example:**
+```json
+// Command - export as text
+{ "id": "1", "type": "export-chat", "params": { "format": "text" } }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "content": "[Game Master] Roll for initiative!\n[Aragorn] I attack the goblin!",
+    "messageCount": 2
+  }
+}
+
+// Command - export as JSON
+{ "id": "2", "type": "export-chat", "params": { "format": "json" } }
+```
+
+---
+
 ### Journal Management
+
+#### get-journals
+
+Get a list of all journal entries in the world.
+
+**Params:**
+```typescript
+// No parameters required
+interface GetJournalsParams {}
+```
+
+**Result:**
+```typescript
+type GetJournalsResult = JournalData[];
+
+interface JournalData {
+  id: string;
+  uuid: string;
+  name: string;
+  folder: string | null;
+  pages: JournalPageData[];
+}
+
+interface JournalPageData {
+  id: string;
+  name: string;
+  type: string;
+  text: string | null;
+  markdown: string | null;
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "get-journals", "params": {} }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": [
+    {
+      "id": "journal-1",
+      "uuid": "JournalEntry.journal-1",
+      "name": "Session Notes",
+      "folder": null,
+      "pages": [
+        { "id": "page-1", "name": "Session 1", "type": "text", "text": "<p>The party met at the tavern...</p>", "markdown": null }
+      ]
+    }
+  ]
+}
+```
+
+---
+
+#### get-journal
+
+Get a single journal entry with full page content.
+
+**Params:**
+```typescript
+interface GetJournalParams {
+  journalId: string;
+}
+```
+
+**Result:** `JournalData`
+
+**Example:**
+```json
+{ "id": "1", "type": "get-journal", "params": { "journalId": "journal-1" } }
+```
+
+---
 
 #### create-journal
 
@@ -553,6 +1069,42 @@ Navigate turn order.
 
 ---
 
+#### set-turn
+
+Set the current turn to a specific combatant.
+
+**Params:**
+```typescript
+interface SetTurnParams {
+  combatantId: string;    // Combatant to set as current turn
+  combatId?: string;
+}
+```
+
+**Result:** `CombatResult`
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "set-turn", "params": { "combatantId": "combatant-xyz" } }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "id": "combat-1",
+    "round": 2,
+    "turn": 3,
+    "started": true,
+    "combatants": [],
+    "current": { "id": "combatant-xyz", "actorId": "actor-1", "tokenId": "token-1", "name": "Goblin", "img": "tokens/goblin.png", "initiative": 15, "defeated": false, "hidden": false }
+  }
+}
+```
+
+---
+
 #### get-combat-state
 
 Get current combat state.
@@ -560,6 +1112,99 @@ Get current combat state.
 **Params:** `CombatIdParams`
 
 **Result:** `CombatResult`
+
+---
+
+#### get-combat-turn-context
+
+Get rich contextual information about the current combat turn, including the active combatant's stats, nearby tokens with distances, line-of-sight data, and an ASCII map of the battlefield zoomed around the current combatant.
+
+**Params:**
+```typescript
+interface GetCombatTurnContextParams {
+  combatId?: string;       // Defaults to active combat
+}
+```
+
+**Result:**
+```typescript
+interface CombatTurnContext {
+  round: number;
+  turn: number;
+  currentCombatant: TurnCombatantInfo;
+  nearbyTokens: NearbyTokenInfo[];
+  asciiMap: string;        // ASCII art map of the battlefield (zoomed to 12-grid radius)
+}
+
+interface TurnCombatantInfo {
+  id: string;              // Combatant ID
+  actorId: string;
+  tokenId: string;
+  name: string;
+  gridX: number;           // Grid coordinates
+  gridY: number;
+  hp?: { value: number; max: number };
+  ac?: number;
+  conditions: string[];    // Active status effect IDs
+}
+
+interface NearbyTokenInfo {
+  tokenId: string;
+  actorId: string | null;
+  name: string;
+  gridX: number;
+  gridY: number;
+  distanceFt: number;      // Distance in feet (Chebyshev / grid distance)
+  disposition: string;     // "hostile", "neutral", "friendly"
+  hp?: { value: number; max: number };
+  ac?: number;
+  conditions: string[];
+  lineOfSight: boolean;    // Whether the current combatant can see this token
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "get-combat-turn-context", "params": {} }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "round": 2,
+    "turn": 0,
+    "currentCombatant": {
+      "id": "combatant-1",
+      "actorId": "actor-fighter",
+      "tokenId": "token-fighter",
+      "name": "Fighter",
+      "gridX": 5,
+      "gridY": 5,
+      "hp": { "value": 45, "max": 52 },
+      "ac": 18,
+      "conditions": []
+    },
+    "nearbyTokens": [
+      {
+        "tokenId": "token-goblin-1",
+        "actorId": "actor-goblin",
+        "name": "Goblin",
+        "gridX": 6,
+        "gridY": 5,
+        "distanceFt": 5,
+        "disposition": "hostile",
+        "hp": { "value": 5, "max": 7 },
+        "ac": 15,
+        "conditions": [],
+        "lineOfSight": true
+      }
+    ],
+    "asciiMap": "... (ASCII representation of battlefield) ..."
+  }
+}
+```
 
 ---
 
@@ -723,7 +1368,7 @@ interface DeleteTokenParams {
 
 #### move-token
 
-Move token to new position.
+Move token to new position. Uses A* pathfinding to navigate around walls and optionally through doors.
 
 **Params:**
 ```typescript
@@ -734,7 +1379,31 @@ interface MoveTokenParams {
   sceneId?: string;
   elevation?: number;
   rotation?: number;
-  animate?: boolean;     // Default: true
+  animate?: boolean;       // Default: true
+  canOpenDoors?: boolean;  // Allow opening doors along path
+}
+```
+
+**Result:**
+```typescript
+interface TokenResult {
+  id: string;
+  name: string;
+  actorId: string | null;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  elevation: number;
+  rotation: number;
+  hidden: boolean;
+  img: string;
+  disposition: number;
+  hp?: { value: number; max: number };
+  ac?: number;
+  conditions: string[];
+  pathCost?: number;        // Movement cost in grid units (when pathfinding used)
+  doorsOpened?: string[];   // Wall IDs of doors opened during movement
 }
 ```
 
@@ -793,7 +1462,8 @@ Get detailed information about a scene, including grid, darkness, notes, walls, 
 **Params:**
 ```typescript
 interface GetSceneParams {
-  sceneId?: string;      // Defaults to active scene
+  sceneId?: string;          // Defaults to active scene
+  includeScreenshot?: boolean; // Include base64 screenshot of the scene
 }
 ```
 
@@ -820,6 +1490,15 @@ interface SceneDetailResult {
   drawings: SceneDrawing[];
   regions: SceneRegion[];
   tokens: SceneTokenSummary[];
+  asciiMap: string;      // ASCII art representation of the scene
+  screenshot?: SceneScreenshot;  // Only when includeScreenshot: true
+}
+
+interface SceneScreenshot {
+  image: string;         // Base64-encoded image data
+  mimeType: string;      // e.g., "image/webp"
+  width: number;
+  height: number;
 }
 
 interface SceneNote {
@@ -831,10 +1510,12 @@ interface SceneNote {
 }
 
 interface SceneWall {
+  id: string;
   c: number[];           // [x1, y1, x2, y2]
   move: number;          // 0 = none, 20 = blocks movement
   sense: number;         // 0 = none, 20 = blocks vision
   door: number;          // 0 = wall, 1 = door, 2 = secret door
+  ds: number;            // Door state: 0 = closed, 1 = open, 2 = locked
 }
 
 interface SceneLight {
@@ -892,6 +1573,9 @@ interface SceneTokenSummary {
   elevation: number;
   hidden: boolean;
   disposition: number;   // -1: hostile, 0: neutral, 1: friendly
+  hp?: { value: number; max: number };
+  ac?: number;
+  conditions: string[];
 }
 ```
 
@@ -921,8 +1605,8 @@ interface SceneTokenSummary {
       { "x": 1200, "y": 800, "text": "Secret trapdoor", "label": "Trapdoor", "entryId": "journal-cellar" }
     ],
     "walls": [
-      { "c": [0, 0, 4000, 0], "move": 20, "sense": 20, "door": 0 },
-      { "c": [800, 500, 800, 700], "move": 20, "sense": 20, "door": 1 }
+      { "id": "wall-1", "c": [0, 0, 4000, 0], "move": 20, "sense": 20, "door": 0, "ds": 0 },
+      { "id": "wall-2", "c": [800, 500, 800, 700], "move": 20, "sense": 20, "door": 1, "ds": 0 }
     ],
     "lights": [
       { "x": 500, "y": 500, "bright": 20, "dim": 40, "color": "#ff9900", "angle": 360, "walls": true, "hidden": false }
@@ -939,7 +1623,8 @@ interface SceneTokenSummary {
     "tokens": [
       { "id": "token-1", "name": "Goblin", "actorId": "actor-1", "gridX": 2, "gridY": 3, "x": 250, "y": 350, "elevation": 0, "hidden": false, "disposition": -1 },
       { "id": "token-2", "name": "Fighter", "actorId": "actor-2", "gridX": 5, "gridY": 5, "x": 500, "y": 500, "elevation": 0, "hidden": false, "disposition": 1 }
-    ]
+    ],
+    "asciiMap": "... (ASCII map) ..."
   }
 }
 ```
@@ -1023,7 +1708,114 @@ interface ActivateSceneResult {
 
 ---
 
+#### capture-scene
+
+Capture a screenshot of the current active scene canvas, including a grid overlay. Returns a base64-encoded WebP image.
+
+**Params:**
+```typescript
+// No parameters required
+interface CaptureSceneParams {}
+```
+
+**Result:**
+```typescript
+interface CaptureSceneResult {
+  sceneId: string;
+  sceneName: string;
+  image: string;         // Base64-encoded image data (no data URI prefix)
+  mimeType: string;      // "image/webp"
+  width: number;         // Canvas width in pixels
+  height: number;        // Canvas height in pixels
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "capture-scene", "params": {} }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "sceneId": "scene-abc",
+    "sceneName": "Tavern - Ground Floor",
+    "image": "UklGRh4AAABXRUJQVlA4IBIAAAAwAQCdASoBAAEAAQ...",
+    "mimeType": "image/webp",
+    "width": 1920,
+    "height": 1080
+  }
+}
+```
+
+---
+
 ### Item Management
+
+#### get-items
+
+Get a list of all world-level items (not in actors' inventories).
+
+**Params:**
+```typescript
+// No parameters required
+interface GetItemsParams {}
+```
+
+**Result:**
+```typescript
+type GetItemsResult = ItemData[];
+
+interface ItemData {
+  id: string;
+  uuid?: string;
+  name: string;
+  type: string;
+  img: string;
+  folder?: string | null;
+  system: Record<string, unknown>;
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "get-items", "params": {} }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": [
+    { "id": "item-1", "name": "Healing Potion", "type": "consumable", "img": "icons/potions/healing.png", "system": { "quantity": 5 } },
+    { "id": "item-2", "name": "Longsword +1", "type": "weapon", "img": "icons/weapons/sword.png", "system": {} }
+  ]
+}
+```
+
+---
+
+#### get-item
+
+Get detailed information about a single world-level item.
+
+**Params:**
+```typescript
+interface GetItemParams {
+  itemId: string;
+}
+```
+
+**Result:** `ItemData`
+
+**Example:**
+```json
+{ "id": "1", "type": "get-item", "params": { "itemId": "item-1" } }
+```
+
+---
 
 #### get-actor-items
 
@@ -1056,6 +1848,9 @@ interface ItemDetailSummary {
   quantity: number;
   hasActivities: boolean;
   activityTypes: string[];  // e.g., ["attack", "damage", "save"]
+  description: string;
+  damage: object | null;
+  range: object | null;
 }
 ```
 
@@ -1080,7 +1875,10 @@ interface ItemDetailSummary {
         "equipped": true,
         "quantity": 1,
         "hasActivities": true,
-        "activityTypes": ["attack", "damage"]
+        "activityTypes": ["attack", "damage"],
+        "description": "A fine longsword",
+        "damage": {},
+        "range": {}
       }
     ]
   }
@@ -1157,9 +1955,9 @@ interface ActivityInfo {
 
 #### activate-item
 
-Activate an item natively, triggering the full Foundry automation pipeline. Unlike `use-item`, this command does **not** suppress hooks or dialogs, allowing automation modules like **Midi-QOL** to intercept the call and execute the full combat sequence (attack roll → AC check → damage → HP reduction → effects).
+Activate an item natively, triggering the full Foundry automation pipeline. Unlike `use-item`, this command does **not** suppress hooks or dialogs, allowing automation modules like **Midi-QOL** to intercept the call and execute the full combat sequence (attack roll -> AC check -> damage -> HP reduction -> effects).
 
-Supports programmatic targeting — set `targetTokenIds` so automation modules know which tokens to resolve attacks against.
+Supports programmatic targeting -- set `targetTokenIds` so automation modules know which tokens to resolve attacks against.
 
 **Params:**
 ```typescript
@@ -1169,6 +1967,8 @@ interface ActivateItemParams {
   activityId?: string;       // Specific activity ID (D&D 5e 2024 activities system)
   activityType?: string;     // Activity type filter: "attack", "damage", "save", "heal", "check", "utility"
   targetTokenIds?: string[]; // Token IDs on the active scene to set as targets before activation
+  templatePosition?: { x: number; y: number; direction?: number };  // Position for spell template
+  spellLevel?: number;       // Cast at a specific spell level
 }
 ```
 
@@ -1239,7 +2039,7 @@ interface MidiWorkflowResult {
 | Dialogs | Suppressed | May appear (native Foundry behavior) |
 | Use case | Silent/programmatic operations | Combat actions, spellcasting, item usage with full visualization |
 
-**Midi-QOL detection:** The module checks `game.modules.get('midi-qol')?.active` before activation. If Midi-QOL is active, it registers a `Hooks.once('midi-qol.RollComplete')` listener before calling `use()`, then awaits the workflow result with a 5-second timeout. If Midi-QOL is not installed, no hooks are registered and `workflow` will be absent — zero overhead.
+**Midi-QOL detection:** The module checks `game.modules.get('midi-qol')?.active` before activation. If Midi-QOL is active, it registers a `Hooks.once('midi-qol.RollComplete')` listener before calling `use()`, then awaits the workflow result with a 5-second timeout. If Midi-QOL is not installed, no hooks are registered and `workflow` will be absent -- zero overhead.
 
 **Examples:**
 
@@ -1257,7 +2057,7 @@ interface MidiWorkflowResult {
   }
 }
 
-// Response — attack HIT
+// Response -- attack HIT
 {
   "id": "1",
   "success": true,
@@ -1352,7 +2152,7 @@ interface MidiWorkflowResult {
   }
 }
 
-// Response — 2 failed saves, 1 saved
+// Response -- 2 failed saves, 1 saved
 {
   "id": "4",
   "success": true,
@@ -1386,7 +2186,7 @@ interface MidiWorkflowResult {
   }
 }
 
-// Response — no targets, basic rolls only
+// Response -- no targets, basic rolls only
 {
   "id": "5",
   "success": true,
@@ -1870,6 +2670,463 @@ interface UpdateEffectResult {
 
 // Response
 { "id": "1", "success": true, "data": { "actorId": "abc123", "effectId": "effect-001", "name": "Bless" } }
+```
+
+---
+
+### Compendium Access
+
+#### get-compendiums
+
+Get a list of all available compendium packs.
+
+**Params:**
+```typescript
+// No parameters required
+interface GetCompendiumsParams {}
+```
+
+**Result:**
+```typescript
+type GetCompendiumsResult = CompendiumMetadata[];
+
+interface CompendiumMetadata {
+  id: string;              // e.g., "dnd5e.monsters"
+  label: string;           // e.g., "Monsters (SRD)"
+  type: string;            // "Actor", "Item", "JournalEntry", "Scene", etc.
+  system: string;          // e.g., "dnd5e"
+  packageName: string;     // e.g., "dnd5e"
+  documentCount: number;   // Number of entries
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "get-compendiums", "params": {} }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": [
+    { "id": "dnd5e.monsters", "label": "Monsters (SRD)", "type": "Actor", "system": "dnd5e", "packageName": "dnd5e", "documentCount": 325 },
+    { "id": "dnd5e.items", "label": "Items (SRD)", "type": "Item", "system": "dnd5e", "packageName": "dnd5e", "documentCount": 680 },
+    { "id": "dnd5e.spells", "label": "Spells (SRD)", "type": "Item", "system": "dnd5e", "packageName": "dnd5e", "documentCount": 319 }
+  ]
+}
+```
+
+---
+
+#### get-compendium
+
+Get full contents of a compendium pack, including all documents with their data.
+
+**Params:**
+```typescript
+interface GetCompendiumParams {
+  packId: string;          // Compendium ID, e.g., "dnd5e.monsters"
+}
+```
+
+**Result:**
+```typescript
+interface CompendiumData {
+  id: string;
+  label: string;
+  type: string;
+  system: string;
+  documentCount: number;
+  documents: CompendiumDocument[];
+}
+
+interface CompendiumDocument {
+  id: string;
+  uuid: string;
+  name: string;
+  type: string;
+  img: string;
+  system?: Record<string, unknown>;
+  items?: ItemData[];          // For Actor documents
+  pages?: JournalPageData[];   // For JournalEntry documents
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "get-compendium", "params": { "packId": "dnd5e.monsters" } }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "id": "dnd5e.monsters",
+    "label": "Monsters (SRD)",
+    "type": "Actor",
+    "system": "dnd5e",
+    "documentCount": 325,
+    "documents": [
+      {
+        "id": "goblin-001",
+        "uuid": "Compendium.dnd5e.monsters.goblin-001",
+        "name": "Goblin",
+        "type": "npc",
+        "img": "tokens/goblin.png",
+        "system": { "attributes": { "hp": { "value": 7, "max": 7 } } }
+      }
+    ]
+  }
+}
+```
+
+---
+
+### Roll Tables
+
+#### list-roll-tables
+
+Get a summary list of all roll tables in the world.
+
+**Params:**
+```typescript
+// No parameters required
+interface ListRollTablesParams {}
+```
+
+**Result:**
+```typescript
+type ListRollTablesResult = RollTableSummary[];
+
+interface RollTableSummary {
+  id: string;
+  name: string;
+  img: string;
+  description: string;
+  formula: string;           // e.g., "1d20", "1d100"
+  replacement: boolean;      // Draw with replacement
+  totalResults: number;      // Total number of entries
+  drawnResults: number;      // Number already drawn (when replacement: false)
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "list-roll-tables", "params": {} }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": [
+    {
+      "id": "table-1",
+      "name": "Random Encounters",
+      "img": "icons/svg/d20.svg",
+      "description": "Forest encounter table",
+      "formula": "1d20",
+      "replacement": true,
+      "totalResults": 20,
+      "drawnResults": 0
+    }
+  ]
+}
+```
+
+---
+
+#### get-roll-table
+
+Get full details of a roll table including all result entries.
+
+**Params:**
+```typescript
+interface GetRollTableParams {
+  tableId: string;
+}
+```
+
+**Result:**
+```typescript
+interface RollTableResult {
+  id: string;
+  name: string;
+  img: string;
+  description: string;
+  formula: string;
+  replacement: boolean;
+  displayRoll: boolean;      // Show roll in chat
+  results: TableResultData[];
+}
+
+interface TableResultData {
+  id: string;
+  type: number;              // 0 = text, 1 = document, 2 = compendium
+  text: string;
+  img: string;
+  range: [number, number];   // [min, max] roll range
+  weight: number;
+  drawn: boolean;            // Already drawn (for no-replacement tables)
+  documentCollection: string | null;  // For document/compendium references
+  documentId: string | null;
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "get-roll-table", "params": { "tableId": "table-1" } }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "id": "table-1",
+    "name": "Random Encounters",
+    "img": "icons/svg/d20.svg",
+    "description": "Forest encounter table",
+    "formula": "1d20",
+    "replacement": true,
+    "displayRoll": true,
+    "results": [
+      { "id": "res-1", "type": 0, "text": "2d4 Wolves", "img": "", "range": [1, 5], "weight": 1, "drawn": false, "documentCollection": null, "documentId": null },
+      { "id": "res-2", "type": 0, "text": "1 Owlbear", "img": "", "range": [6, 10], "weight": 1, "drawn": false, "documentCollection": null, "documentId": null }
+    ]
+  }
+}
+```
+
+---
+
+#### roll-on-table
+
+Roll on a table and get the result. Optionally displays the roll in Foundry chat.
+
+**Params:**
+```typescript
+interface RollOnTableParams {
+  tableId: string;
+  displayChat?: boolean;     // Show in chat (default: true)
+}
+```
+
+**Result:**
+```typescript
+interface RollOnTableResult {
+  tableId: string;
+  tableName: string;
+  roll: {
+    formula: string;
+    total: number;
+  };
+  results: TableResultData[];  // Matched result entries
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "roll-on-table", "params": { "tableId": "table-1" } }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "tableId": "table-1",
+    "tableName": "Random Encounters",
+    "roll": { "formula": "1d20", "total": 7 },
+    "results": [
+      { "id": "res-2", "type": 0, "text": "1 Owlbear", "img": "", "range": [6, 10], "weight": 1, "drawn": false, "documentCollection": null, "documentId": null }
+    ]
+  }
+}
+```
+
+---
+
+#### reset-table
+
+Reset a roll table, marking all results as not drawn. Useful for tables with `replacement: false`.
+
+**Params:**
+```typescript
+interface ResetTableParams {
+  tableId: string;
+}
+```
+
+**Result:**
+```typescript
+interface ResetTableResult {
+  tableId: string;
+  tableName: string;
+  resetCount: number;        // Number of results reset
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "reset-table", "params": { "tableId": "table-1" } }
+
+// Response
+{ "id": "1", "success": true, "data": { "tableId": "table-1", "tableName": "Random Encounters", "resetCount": 20 } }
+```
+
+---
+
+#### create-roll-table
+
+Create a new roll table with optional pre-defined results.
+
+**Params:**
+```typescript
+interface CreateRollTableParams {
+  name: string;
+  formula?: string;          // Default: "1d20"
+  replacement?: boolean;     // Default: true
+  displayRoll?: boolean;     // Default: true
+  description?: string;
+  img?: string;
+  folder?: string;           // Folder ID
+  results?: CreateTableResultData[];
+}
+
+interface CreateTableResultData {
+  text: string;
+  range: [number, number];   // [min, max]
+  weight?: number;           // Default: 1
+  type?: number;             // 0 = text (default), 1 = document, 2 = compendium
+  documentCollection?: string;
+  documentId?: string;
+  img?: string;
+}
+```
+
+**Result:** `RollTableResult`
+
+**Example:**
+```json
+// Command
+{
+  "id": "1",
+  "type": "create-roll-table",
+  "params": {
+    "name": "Treasure Hoard",
+    "formula": "1d6",
+    "description": "Loot from dragon's hoard",
+    "results": [
+      { "text": "100 gold pieces", "range": [1, 2] },
+      { "text": "Potion of Healing", "range": [3, 4] },
+      { "text": "Magic Sword +1", "range": [5, 5] },
+      { "text": "Diamond worth 500gp", "range": [6, 6] }
+    ]
+  }
+}
+```
+
+---
+
+#### update-roll-table
+
+Update roll table properties (does not modify individual results).
+
+**Params:**
+```typescript
+interface UpdateRollTableParams {
+  tableId: string;
+  name?: string;
+  formula?: string;
+  replacement?: boolean;
+  displayRoll?: boolean;
+  description?: string;
+  img?: string;
+}
+```
+
+**Result:** `RollTableResult`
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "update-roll-table", "params": { "tableId": "table-1", "name": "Updated Encounters", "formula": "1d100" } }
+```
+
+---
+
+#### delete-roll-table
+
+Delete a roll table from the world.
+
+**Params:**
+```typescript
+interface DeleteRollTableParams {
+  tableId: string;
+}
+```
+
+**Result:** `DeleteResult`
+
+**Example:**
+```json
+{ "id": "1", "type": "delete-roll-table", "params": { "tableId": "table-1" } }
+{ "id": "1", "success": true, "data": { "deleted": true } }
+```
+
+---
+
+### Door Management
+
+#### set-door-state
+
+Set the state of a door on a scene wall. The wall must be a door (door type 1 or 2).
+
+**Params:**
+```typescript
+interface SetDoorStateParams {
+  sceneId?: string;          // Defaults to active scene
+  wallId: string;            // Wall ID (must be a door)
+  state: number;             // 0 = closed, 1 = open, 2 = locked
+}
+```
+
+**Result:**
+```typescript
+interface SetDoorStateResult {
+  wallId: string;
+  door: number;              // Door type (1 = door, 2 = secret door)
+  previousState: number;     // State before the change
+  newState: number;          // State after the change
+}
+```
+
+**Example:**
+```json
+// Command - open a door
+{ "id": "1", "type": "set-door-state", "params": { "wallId": "wall-door-1", "state": 1 } }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": {
+    "wallId": "wall-door-1",
+    "door": 1,
+    "previousState": 0,
+    "newState": 1
+  }
+}
+
+// Command - lock a door
+{ "id": "2", "type": "set-door-state", "params": { "wallId": "wall-door-1", "state": 2 } }
+
+// Response
+{ "id": "2", "success": true, "data": { "wallId": "wall-door-1", "door": 1, "previousState": 1, "newState": 2 } }
 ```
 
 ---
