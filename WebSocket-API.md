@@ -785,9 +785,11 @@ interface JournalData {
 interface JournalPageData {
   id: string;
   name: string;
-  type: string;
+  type: string;           // "text", "image", "video", "pdf"
   text: string | null;
   markdown: string | null;
+  enrichedText: string | null;  // Foundry-enriched HTML (@UUID links resolved, inline rolls, etc.)
+  src: string | null;           // Source URL for image/video/pdf pages
 }
 ```
 
@@ -846,7 +848,7 @@ interface CreateJournalParams {
   name: string;
   folder?: string;              // Folder ID
   content?: string;             // HTML content for first page
-  pageType?: "text" | "image" | "video";
+  pageType?: "text" | "image" | "video" | "pdf";
 }
 ```
 
@@ -906,8 +908,9 @@ Add page to existing journal.
 interface CreateJournalPageParams {
   journalId: string;
   name: string;
-  type?: "text" | "image" | "video";
+  type?: "text" | "image" | "video" | "pdf";
   content?: string;              // HTML for text pages
+  src?: string;                  // Source URL for image/video/pdf pages
 }
 ```
 
@@ -924,6 +927,7 @@ interface UpdateJournalPageParams {
   pageId: string;
   name?: string;
   content?: string;
+  src?: string;                  // Source URL for image/video/pdf pages
 }
 ```
 
@@ -938,6 +942,62 @@ Remove page from journal.
 interface DeleteJournalPageParams {
   journalId: string;
   pageId: string;
+}
+```
+
+---
+
+#### show-journal
+
+Show a journal entry or specific page to players. Pushes the journal to their screens.
+
+**Params:**
+```typescript
+interface ShowJournalParams {
+  journalId: string;
+  pageId?: string;         // Show specific page (default: entire journal)
+  force?: boolean;         // Override permissions (default: false)
+  users?: string[];        // Specific user IDs (default: all players)
+}
+```
+
+**Result:**
+```typescript
+interface ShowJournalResult {
+  shown: boolean;
+  journalId: string;
+  journalName: string;
+  pageId?: string;
+}
+```
+
+**Example:**
+```json
+// Command - show journal to all players
+{ "id": "1", "type": "show-journal", "params": { "journalId": "journal-quest" } }
+
+// Response
+{ "id": "1", "success": true, "data": { "shown": true, "journalId": "journal-quest", "journalName": "Quest Log" } }
+
+// Command - show specific page, force override permissions
+{
+  "id": "2",
+  "type": "show-journal",
+  "params": {
+    "journalId": "journal-quest",
+    "pageId": "page-handout",
+    "force": true
+  }
+}
+
+// Command - show to specific player
+{
+  "id": "3",
+  "type": "show-journal",
+  "params": {
+    "journalId": "journal-secret",
+    "users": ["player-rogue-id"]
+  }
 }
 ```
 

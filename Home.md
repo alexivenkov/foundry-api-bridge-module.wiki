@@ -51,7 +51,7 @@ Foundry VTT module for [foundry-mcp.com](https://foundry-mcp.com). Connects Foun
 | **Combatant** | `set-combatant-defeated`, `toggle-combatant-visibility` |
 | **Tokens** | `create-token`, `delete-token`, `move-token`, `update-token`, `get-scene-tokens` |
 | **Items** | `get-items`, `get-item`, `get-actor-items`, `use-item`, `activate-item`, `add-item-to-actor`, `add-item-from-compendium`, `update-actor-item`, `delete-actor-item` |
-| **Journals** | `get-journals`, `get-journal`, `create-journal`, `update-journal`, `delete-journal`, `create-journal-page`, `update-journal-page`, `delete-journal-page` |
+| **Journals** | `get-journals`, `get-journal`, `create-journal`, `update-journal`, `delete-journal`, `create-journal-page`, `update-journal-page`, `delete-journal-page`, `show-journal` |
 | **Scenes** | `get-scene`, `get-scenes-list`, `activate-scene`, `capture-scene` |
 | **Effects** | `get-actor-effects`, `toggle-actor-status`, `add-actor-effect`, `remove-actor-effect`, `update-actor-effect` |
 | **Roll Tables** | `list-roll-tables`, `get-roll-table`, `roll-on-table`, `reset-table`, `create-roll-table`, `update-roll-table`, `delete-roll-table` |
