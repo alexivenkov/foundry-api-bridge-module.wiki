@@ -45,7 +45,7 @@ Foundry VTT module for [foundry-mcp.com](https://foundry-mcp.com). Connects Foun
 |----------|----------|
 | **Dice & Chat** | `roll-dice`, `send-chat-message`, `get-chat-messages`, `delete-chat-message`, `update-chat-message`, `clear-chat`, `export-chat` |
 | **Actor Rolls** | `roll-ability`, `roll-skill`, `roll-save`, `roll-attack`, `roll-damage` |
-| **Actors** | `get-actors`, `get-actor`, `create-actor`, `create-actor-from-compendium`, `update-actor`, `delete-actor` |
+| **Actors** | `get-actors`, `filter-actors`, `get-actor`, `create-actor`, `create-actor-from-compendium`, `update-actor`, `delete-actor` |
 | **Combat** | `create-combat`, `delete-combat`, `start-combat`, `end-combat`, `next-turn`, `previous-turn`, `set-turn`, `add-combatant`, `remove-combatant`, `update-combatant`, `get-combat-state`, `get-combat-turn-context` |
 | **Initiative** | `roll-initiative`, `roll-all-initiative`, `set-initiative` |
 | **Combatant** | `set-combatant-defeated`, `toggle-combatant-visibility` |

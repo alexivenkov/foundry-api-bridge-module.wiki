@@ -347,6 +347,132 @@ interface ItemSummary {
 
 ---
 
+#### filter-actors
+
+Search for actors with structured D&D 5e-aware filters. All filters combined with AND, multiple values within array filters with OR. Returns minimal `{ id, name }` summaries — use `get-actor` for details.
+
+**Params:**
+```typescript
+interface FilterActorsParams {
+  // String filters
+  name?: string;                          // substring, case-insensitive, trimmed
+  type?: string[];                        // strict enum: 'character' | 'npc' | 'vehicle' | 'group'
+  creatureType?: string[];                // 14 SRD types: 'aberration', 'beast', 'celestial', 'construct',
+                                          // 'dragon', 'elemental', 'fey', 'fiend', 'giant', 'humanoid',
+                                          // 'monstrosity', 'ooze', 'plant', 'undead'
+  size?: string[];                        // strict codes: 'tiny' | 'sm' | 'med' | 'lg' | 'huge' | 'grg'
+  disposition?: string[];                 // 'hostile' | 'neutral' | 'friendly' | 'secret'
+
+  // Boolean
+  hasPlayerOwner?: boolean;
+
+  // Numeric range filters (inclusive bounds, both fields optional)
+  cr?: { min?: number; max?: number };    // strict D&D values: 0, 0.125, 0.25, 0.5, 1, 2, ..., 30
+  level?: { min?: number; max?: number }; // integer ≥ 0 (PC level)
+  maxHp?: { min?: number; max?: number };
+  currentHp?: { min?: number; max?: number };
+  ac?: { min?: number; max?: number };
+  abilities?: {
+    str?: { min?: number; max?: number };
+    dex?: { min?: number; max?: number };
+    con?: { min?: number; max?: number };
+    int?: { min?: number; max?: number };
+    wis?: { min?: number; max?: number };
+    cha?: { min?: number; max?: number };
+  };
+
+  // Folder
+  folder?: {
+    id?: string;
+    name?: string;
+    recursive?: boolean;     // default false
+  };
+
+  // Pagination
+  limit?: number;            // 1-200, default 50
+  offset?: number;           // ≥ 0, default 0
+}
+```
+
+**Result:**
+```typescript
+interface FilterActorsResult {
+  results: Array<{ id: string; name: string }>;
+  total: number;             // total count after filtering, before pagination
+  hasMore: boolean;          // total > offset + results.length
+}
+```
+
+**Behavior notes:**
+- All filters combine via AND. Within array filters, values combine via OR.
+- "Silent exclude": if an actor lacks the field being filtered (e.g. PC has no CR, vehicle has no abilities), it's excluded from results without error.
+- Sorting: name ASC, id as tiebreaker. Stable across pages.
+- No filters → returns full list paginated (use `get-actors` for the simpler full-list contract).
+- Strict validation: invalid CR values, out-of-range limits, unknown enum values produce errors with descriptive messages.
+- World actors only (compendium search is a separate concern).
+
+**Examples:**
+```json
+// Find CR 1/4 monsters in the "Goblins" folder
+{
+  "id": "1",
+  "type": "filter-actors",
+  "params": {
+    "type": ["npc"],
+    "cr": { "min": 0.25, "max": 0.25 },
+    "folder": { "name": "Goblins", "recursive": true }
+  }
+}
+
+// Find tough hostile dragons (CR 15+, AC 18+)
+{
+  "id": "2",
+  "type": "filter-actors",
+  "params": {
+    "creatureType": ["dragon"],
+    "disposition": ["hostile"],
+    "cr": { "min": 15 },
+    "ac": { "min": 18 }
+  }
+}
+
+// Find PCs by name fragment
+{
+  "id": "3",
+  "type": "filter-actors",
+  "params": {
+    "type": ["character"],
+    "name": "fro"
+  }
+}
+
+// Response (minimal entries — call get-actor for details)
+{
+  "id": "3",
+  "success": true,
+  "data": {
+    "results": [
+      { "id": "actor-frodo", "name": "Frodo Baggins" }
+    ],
+    "total": 1,
+    "hasMore": false
+  }
+}
+
+// Pagination through a large set
+{
+  "id": "4",
+  "type": "filter-actors",
+  "params": {
+    "type": ["npc"],
+    "limit": 50,
+    "offset": 100
+  }
+}
+```
+
+---
+
 #### create-actor
 
 Create a new actor in the world.

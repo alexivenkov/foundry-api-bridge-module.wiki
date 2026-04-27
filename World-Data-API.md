@@ -7,7 +7,7 @@
 Use these WebSocket commands to retrieve world data as needed:
 
 - `get-world-info` — World metadata (system, version, etc.)
-- `get-actors` / `get-actor` — Actor documents
+- `get-actors` / `filter-actors` / `get-actor` — Actor documents (filter-actors supports D&D 5e-aware filters: CR, level, HP, AC, abilities, creature type, size, disposition, folder)
 - `get-journals` / `get-journal` — Journal entries and pages
 - `get-items` / `get-item` — Item documents
 - `get-compendiums` / `get-compendium` — Compendium packs and contents
