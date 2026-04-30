@@ -31,8 +31,11 @@ Foundry VTT module for [foundry-mcp.com](https://foundry-mcp.com). Connects Foun
 
 | Setting | Description | Default |
 |---------|-------------|---------|
-| **WebSocket URL** | MCP server endpoint | `wss://foundry-mcp.com/ws` |
-| **API Key** | Your personal API key from foundry-mcp.com | — |
+| **MCP WebSocket URL** | WebSocket endpoint for the MCP server (Claude / AI assistant integrations) | `wss://foundry-mcp.com/ws` |
+| **API WebSocket URL** | WebSocket endpoint for the public Foundry API (third-party integrations: bots, dashboards, Discord, mobile apps) | `wss://api.foundry-mcp.com/v1/connect` |
+| **API Key** | Your personal API key from foundry-mcp.com (validates both connections) | — |
+
+The module opens both WebSocket connections in parallel and independently. Failure of one channel has no effect on the other. The same API key authorizes both.
 
 ## Compatibility
 
