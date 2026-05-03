@@ -52,14 +52,20 @@ The module opens both WebSocket connections in parallel and independently. Failu
 | **Combat** | `create-combat`, `delete-combat`, `start-combat`, `end-combat`, `next-turn`, `previous-turn`, `set-turn`, `add-combatant`, `remove-combatant`, `update-combatant`, `get-combat-state`, `get-combat-turn-context` |
 | **Initiative** | `roll-initiative`, `roll-all-initiative`, `set-initiative` |
 | **Combatant** | `set-combatant-defeated`, `toggle-combatant-visibility` |
-| **Tokens** | `create-token`, `delete-token`, `move-token`, `update-token`, `get-scene-tokens` |
-| **Items** | `get-items`, `get-item`, `get-actor-items`, `use-item`, `activate-item`, `add-item-to-actor`, `add-item-from-compendium`, `update-actor-item`, `delete-actor-item` |
+| **Tokens** | `create-token`, `delete-token`, `move-token`, `update-token`, `get-scene-tokens`, `get-token`, `get-token-by-actor`, `set-token-target`, `clear-targets`, `get-tokens-in-range` |
+| **Items (on actor)** | `get-actor-items`, `use-item`, `activate-item`, `add-item-to-actor`, `add-item-from-compendium`, `update-actor-item`, `delete-actor-item` |
+| **Items (world)** | `get-items`, `get-item`, `filter-items`, `create-item`, `update-item`, `delete-item`, `create-item-from-compendium` |
 | **Journals** | `get-journals`, `get-journal`, `create-journal`, `update-journal`, `delete-journal`, `create-journal-page`, `update-journal-page`, `delete-journal-page`, `show-journal` |
-| **Scenes** | `get-scene`, `get-scenes-list`, `activate-scene`, `capture-scene` |
+| **Scenes** | `get-scene`, `get-scenes-list`, `activate-scene`, `capture-scene`, `create-scene`, `update-scene`, `delete-scene`, `clone-scene`, `view-scene` |
+| **Walls** | `set-door-state`, `get-walls`, `create-wall`, `update-wall`, `delete-wall` |
+| **Notes** | `get-notes`, `create-note`, `update-note`, `delete-note` |
 | **Effects** | `get-actor-effects`, `toggle-actor-status`, `add-actor-effect`, `remove-actor-effect`, `update-actor-effect` |
 | **Roll Tables** | `list-roll-tables`, `get-roll-table`, `roll-on-table`, `reset-table`, `create-roll-table`, `update-roll-table`, `delete-roll-table` |
-| **Doors** | `set-door-state` |
-| **World Data** | `get-world-info`, `get-compendiums`, `get-compendium` |
+| **Folders** | `get-folders`, `get-folder`, `create-folder`, `update-folder`, `delete-folder` |
+| **Macros** | `get-macros`, `get-macro`, `create-macro`, `update-macro`, `delete-macro`, `execute-macro` |
+| **Playlists** | `get-playlists`, `get-playlist`, `play-playlist`, `stop-playlist`, `play-sound-in-playlist`, `stop-sound-in-playlist`, `play-sound-once`, `add-sound-to-playlist` |
+| **World Data** | `get-world-info`, `get-compendiums`, `get-compendium`, `get-compendium-index`, `search-compendium`, `get-compendium-document`, `import-from-compendium` |
+| **System Runtime** | `get-world-time`, `advance-time`, `set-world-time`, `pause-game`, `resume-game`, `get-pause-state`, `notify`, `pan-canvas`, `ping-location` |
 
 ## Documentation
 
