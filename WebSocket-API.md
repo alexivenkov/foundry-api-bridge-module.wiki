@@ -78,9 +78,11 @@ interface DiceResult {
 
 ---
 
-#### roll-skill
+#### dnd5e/roll-skill
 
-Roll D&D 5e skill check.
+Roll a D&D 5e skill check.
+
+> **Naming (v8.6.0+):** This is the canonical, system-namespaced command (`<system>/<command>`). The legacy `roll-skill` name still works as a **deprecated alias** that routes to the same handler, so existing integrations are unaffected — new integrations should prefer `dnd5e/roll-skill`.
 
 **Params:**
 ```typescript
@@ -107,7 +109,8 @@ interface RollSkillParams {
 
 **Example:**
 ```json
-{ "id": "2", "type": "roll-skill", "params": { "actorId": "abc123", "skill": "ste" } }
+// Canonical name (v8.6.0+); the legacy "roll-skill" is still accepted as a deprecated alias
+{ "id": "2", "type": "dnd5e/roll-skill", "params": { "actorId": "abc123", "skill": "ste" } }
 ```
 
 ---
