@@ -115,9 +115,11 @@ interface RollSkillParams {
 
 ---
 
-#### roll-save
+#### dnd5e/roll-save
 
-Roll D&D 5e saving throw.
+Roll a D&D 5e saving throw.
+
+> **Naming (v8.7.0+):** Canonical, system-namespaced name. The legacy `roll-save` still works as a **deprecated alias** routing to the same handler.
 
 **Params:**
 ```typescript
@@ -130,9 +132,11 @@ interface RollSaveParams {
 
 ---
 
-#### roll-ability
+#### dnd5e/roll-ability
 
-Roll D&D 5e ability check.
+Roll a D&D 5e ability check.
+
+> **Naming (v8.7.0+):** Canonical, system-namespaced name. The legacy `roll-ability` still works as a **deprecated alias** routing to the same handler.
 
 **Params:**
 ```typescript
@@ -145,9 +149,11 @@ interface RollAbilityParams {
 
 ---
 
-#### roll-attack
+#### dnd5e/roll-attack
 
-Roll attack with weapon/spell.
+Roll an attack with a weapon/spell.
+
+> **Naming (v8.7.0+):** Canonical, system-namespaced name. The legacy `roll-attack` still works as a **deprecated alias** routing to the same handler.
 
 **Params:**
 ```typescript
@@ -162,9 +168,11 @@ interface RollAttackParams {
 
 ---
 
-#### roll-damage
+#### dnd5e/roll-damage
 
-Roll damage for weapon/spell.
+Roll damage for a weapon/spell.
+
+> **Naming (v8.7.0+):** Canonical, system-namespaced name. The legacy `roll-damage` still works as a **deprecated alias** routing to the same handler.
 
 **Params:**
 ```typescript
@@ -2076,9 +2084,11 @@ interface ItemDetailSummary {
 
 ---
 
-#### use-item
+#### dnd5e/use-item
 
 Use/activate an item (cast spell, use consumable, attack with weapon).
+
+> **Naming (v8.7.0+):** Canonical, system-namespaced name. The legacy `use-item` still works as a **deprecated alias** routing to the same handler.
 
 **Params:**
 ```typescript
@@ -2142,7 +2152,9 @@ interface ActivityInfo {
 
 ---
 
-#### activate-item
+#### dnd5e/activate-item
+
+> **Naming (v8.7.0+):** Canonical, system-namespaced name. The legacy `activate-item` still works as a **deprecated alias** routing to the same handler.
 
 Activate an item natively, triggering the full Foundry automation pipeline. Unlike `use-item`, this command does **not** suppress hooks or dialogs, allowing automation modules like **Midi-QOL** to intercept the call and execute the full combat sequence (attack roll -> AC check -> damage -> HP reduction -> effects).
 
