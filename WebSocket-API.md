@@ -3332,6 +3332,94 @@ interface SetDoorStateResult {
 
 ---
 
+### Pathfinder 2e (PF2e)
+
+PF2e commands run only when the **world's game system is `pf2e`**. Each is a fully separate implementation from the D&D 5e commands. Calling a `pf2e/*` command in a non-PF2e world (or a `dnd5e/*` / legacy bare command in a PF2e world) returns `Operation '<command>' is not supported by game system '<world-system>'`. PF2e API verified against pf2e **7.12.2**.
+
+#### Rolls
+
+`pf2e/roll-skill`, `pf2e/roll-save`, `pf2e/roll-perception` — actor checks via the PF2e Statistic API. Each returns the standard `RollResult` (degree of success → `isCritical` on a critical success, `isFumble` on a critical failure). PF2e has no bare ability checks, so there is no `pf2e/roll-ability`.
+
+```typescript
+interface RollSkillParams {
+  actorId: string;
+  skill: string;       // one of the 16 PF2e slugs: acrobatics, arcana, athletics, crafting,
+                       // deception, diplomacy, intimidation, medicine, nature, occultism,
+                       // performance, religion, society, stealth, survival, thievery
+  showInChat?: boolean;
+}
+
+interface Pf2eRollSaveParams {
+  actorId: string;
+  save: "fortitude" | "reflex" | "will";
+  showInChat?: boolean;
+}
+
+interface RollPerceptionParams {
+  actorId: string;
+  showInChat?: boolean;
+}
+```
+
+`dnd5e/roll-perception` (and the neutral `roll-perception`) also exist for D&D 5e, rolling the `prc` skill.
+
+**Example:**
+```json
+{ "id": "10", "type": "pf2e/roll-skill", "params": { "actorId": "abc", "skill": "acrobatics" } }
+{ "id": "11", "type": "pf2e/roll-save",  "params": { "actorId": "abc", "save": "reflex" } }
+```
+
+#### Conditions
+
+```typescript
+interface SetConditionParams { actorId: string; slug: string; value?: number; }  // valued → exact value
+interface ConditionSlugParams { actorId: string; slug: string; }                  // remove / increase / decrease
+interface GetConditionsParams { actorId: string; }
+```
+
+- `pf2e/set-condition` — apply or set a condition; for valued conditions `value` sets the exact value.
+- `pf2e/increase-condition` / `pf2e/decrease-condition` — raise/lower a valued condition by 1 (decrease removes at 0).
+- `pf2e/remove-condition` — remove the condition entirely.
+- `pf2e/get-conditions` — list the actor's active conditions with their values.
+
+43 supported slugs (e.g. `frightened`, `prone`, `clumsy`, `sickened`, `slowed`); `persistent-damage` and `malevolence` are not supported. 12 are valued: frightened, clumsy, drained, enfeebled, sickened, stupefied, slowed, stunned, doomed, dying, wounded, cursebound.
+
+**Result** (set / increase / decrease):
+```typescript
+interface ConditionMutationResult {
+  actorId: string;
+  condition: { slug: string; name: string; value: number | null; active: boolean } | null;
+}
+```
+
+#### Strikes (weapon attacks)
+
+```typescript
+interface ListStrikesParams { actorId: string; }
+interface RollStrikeParams { actorId: string; slug: string; mapIncrease?: 0 | 1 | 2; showInChat?: boolean; }
+interface RollStrikeDamageParams { actorId: string; slug: string; critical?: boolean; showInChat?: boolean; }
+```
+
+- `pf2e/list-strikes` — available strikes (`slug`, `label`, `ready`, variant labels).
+- `pf2e/roll-strike` — attack roll; `mapIncrease` selects the multiple-attack-penalty step (0 = none, 1 = −5, 2 = −10). Returns `RollResult` with degree-of-success flags.
+- `pf2e/roll-strike-damage` — damage roll; `critical: true` rolls critical damage.
+
+#### Item use
+
+PF2e has no generic "use item", so entry points are per item type.
+
+```typescript
+interface UseConsumableParams { actorId: string; itemId: string; quantity?: number; }            // potions, elixirs, scrolls…
+interface CastSpellParams { actorId: string; spellId: string; rank?: number; showInChat?: boolean; }  // rank = heightened level 1–10
+interface PostItemParams { actorId: string; itemId: string; showInChat?: boolean; }               // post any item card to chat
+```
+
+- `pf2e/use-consumable` — consume a consumable (decrements uses/quantity, posts to chat, applies embedded effects). Returns remaining uses/quantity.
+- `pf2e/cast-spell` — cast a spell via its spellcasting entry, with optional heightened `rank`.
+- `pf2e/post-item` — post any item's card to chat (returns the chat message id).
+
+---
+
 ## Error Handling
 
 On error, response includes `success: false` and `error` message:

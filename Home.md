@@ -40,14 +40,15 @@ The module opens both WebSocket connections in parallel and independently. Failu
 ## Compatibility
 
 - **Foundry VTT**: v11, v12, v13
-- **Game Systems**: D&D 5e (optimized), others supported
+- **Game Systems**: D&D 5e and Pathfinder 2e (system-specific commands); others supported for system-neutral commands
 
 ## Commands
 
 | Category | Commands |
 |----------|----------|
 | **Dice & Chat** | `roll-dice`, `send-chat-message`, `get-chat-messages`, `delete-chat-message`, `update-chat-message`, `clear-chat`, `export-chat` |
-| **Actor Rolls** | `roll-ability`, `roll-skill`, `roll-save`, `roll-attack`, `roll-damage` |
+| **Actor Rolls (D&D 5e)** | `roll-ability`, `roll-skill`, `roll-save`, `roll-attack`, `roll-damage`, `roll-perception` (also `dnd5e/<command>`) |
+| **Pathfinder 2e (PF2e)** | `pf2e/roll-skill`, `pf2e/roll-save`, `pf2e/roll-perception`, `pf2e/set-condition`, `pf2e/remove-condition`, `pf2e/get-conditions`, `pf2e/increase-condition`, `pf2e/decrease-condition`, `pf2e/list-strikes`, `pf2e/roll-strike`, `pf2e/roll-strike-damage`, `pf2e/use-consumable`, `pf2e/cast-spell`, `pf2e/post-item` |
 | **Actors** | `get-actors`, `filter-actors`, `get-actor`, `create-actor`, `create-actor-from-compendium`, `update-actor`, `delete-actor` |
 | **Combat** | `create-combat`, `delete-combat`, `start-combat`, `end-combat`, `next-turn`, `previous-turn`, `set-turn`, `add-combatant`, `remove-combatant`, `update-combatant`, `get-combat-state`, `get-combat-turn-context` |
 | **Initiative** | `roll-initiative`, `roll-all-initiative`, `set-initiative` |
