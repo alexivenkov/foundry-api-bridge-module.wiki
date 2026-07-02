@@ -39,7 +39,7 @@ The module opens both WebSocket connections in parallel and independently. Failu
 
 ## Compatibility
 
-- **Foundry VTT**: v11, v12, v13
+- **Foundry VTT**: v11, v12, v13, v14
 - **Game Systems**: D&D 5e and Pathfinder 2e (system-specific commands); others supported for system-neutral commands
 
 ## Commands
