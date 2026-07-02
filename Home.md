@@ -65,7 +65,7 @@ The module opens both WebSocket connections in parallel and independently. Failu
 | **Folders** | `get-folders`, `get-folder`, `create-folder`, `update-folder`, `delete-folder` |
 | **Macros** | `get-macros`, `get-macro`, `create-macro`, `update-macro`, `delete-macro`, `execute-macro` |
 | **Playlists** | `get-playlists`, `get-playlist`, `play-playlist`, `stop-playlist`, `play-sound-in-playlist`, `stop-sound-in-playlist`, `play-sound-once`, `add-sound-to-playlist` |
-| **World Data** | `get-world-info`, `get-compendiums`, `get-compendium`, `get-compendium-index`, `search-compendium`, `get-compendium-document`, `import-from-compendium` |
+| **World Data** | `get-world-info`, `get-compendiums`, `get-compendium`, `get-compendium-index`, `search-compendium`, `search-compendiums`, `get-compendium-document`, `import-from-compendium` |
 | **System Runtime** | `get-world-time`, `advance-time`, `set-world-time`, `pause-game`, `resume-game`, `get-pause-state`, `notify`, `pan-canvas`, `ping-location` |
 
 ## Documentation

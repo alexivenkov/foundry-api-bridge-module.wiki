@@ -2985,6 +2985,55 @@ interface CompendiumDocument {
 
 ---
 
+#### search-compendiums
+
+Search the index of **every** compendium pack by document name (case-insensitive substring). Reads only pack indexes — never full documents — and returns lightweight matches, so it stays fast across large packs. Use this to find a document by name across all packs (e.g. "goblin"); use `get-compendium` / `get-compendium-index` when you already know the pack.
+
+**Params:**
+```typescript
+interface SearchCompendiumsParams {
+  query: string;           // Name substring, case-insensitive (required)
+  type?: string;           // Filter by pack document type: "Actor" | "Item" | "JournalEntry" | "RollTable" | "Scene" | "ActiveEffect"
+  system?: string;         // Filter by system, e.g. "dnd5e"
+  limit?: number;          // Max matches, default 100 (capped in the module)
+}
+```
+
+**Result:**
+```typescript
+type SearchCompendiumsResult = CompendiumSearchMatch[];
+
+interface CompendiumSearchMatch {
+  packId: string;          // pack collection, e.g. "dnd5e.monsters"
+  packLabel: string;       // pack label
+  packType: string;        // pack document type, e.g. "Actor"
+  system: string;          // pack system, "" if none
+  id: string;              // document _id within the pack
+  name: string;
+  documentType?: string;   // index sub-type if present, e.g. "npc", "weapon", "spell"
+}
+```
+
+An empty result is `[]`, never an error.
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "search-compendiums", "params": { "query": "goblin", "type": "Actor" } }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": [
+    { "packId": "dnd5e.monsters", "packLabel": "Monsters (SRD)", "packType": "Actor", "system": "dnd5e", "id": "goblin-001", "name": "Goblin", "documentType": "npc" },
+    { "packId": "dnd5e.monsters", "packLabel": "Monsters (SRD)", "packType": "Actor", "system": "dnd5e", "id": "hobgoblin-001", "name": "Hobgoblin", "documentType": "npc" }
+  ]
+}
+```
+
+---
+
 ### Roll Tables
 
 #### list-roll-tables
