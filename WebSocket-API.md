@@ -188,6 +188,57 @@ interface RollDamageParams {
 
 ### World Info
 
+#### dnd5e/filter-compendium-actors
+
+Specification-based search over **Actor compendium packs** (bestiaries) with the `filter-actors` filter surface. D&D 5e worlds only (`Operation … is not supported by game system '<world>'` otherwise). World-only filters (`folder`, `hasPlayerOwner`, `currentHp`) are intentionally absent.
+
+**Params:**
+```typescript
+interface FilterCompendiumActorsParams {
+  packIds?: string[];          // Explicit Actor packs (unknown/wrong-type pack → error); omitted → all Actor packs
+  name?: string;               // Substring, case-insensitive
+  type?: string[];             // "character" | "npc" | "vehicle" | "group"
+  creatureType?: string[];     // 14 D&D creature types, e.g. ["undead"]
+  size?: string[];             // "tiny" | "sm" | "med" | "lg" | "huge" | "grg"
+  disposition?: string[];      // "hostile" | "neutral" | "friendly" | "secret"
+  cr?: { min?: number; max?: number };       // Bounds must be legal CRs (0, 0.125, 0.25, 0.5, 1..30)
+  level?: { min?: number; max?: number };    // Character levels
+  maxHp?: { min?: number; max?: number };
+  ac?: { min?: number; max?: number };
+  abilities?: { str?: {min?: number; max?: number}; /* dex, con, int, wis, cha */ };
+  limit?: number;              // 1..200, default 50
+  offset?: number;
+}
+```
+
+**Result:**
+```typescript
+interface FilterCompendiumActorsResult {
+  results: { id: string; name: string; packId: string; uuid: string }[];
+  total: number;
+  hasMore: boolean;
+}
+```
+
+**Example:**
+```json
+{ "id": "1", "type": "dnd5e/filter-compendium-actors",
+  "params": { "creatureType": ["undead"], "cr": { "min": 5, "max": 10 } } }
+```
+
+---
+
+#### dnd5e/filter-compendium-items
+
+The `filter-items` surface over **Item compendium packs**: `type` (13 D&D item types), `rarity`, `spellSchool`, `requiresAttunement`, `identified`, `hasActivities`, `isContainer`, `weight`/`price`/`spellLevel` ranges, plus `packIds`/`name`/`limit`/`offset` as above (the world-only `folder` filter is absent). Result shape matches `dnd5e/filter-compendium-actors` — entries carry `packId` and `uuid` for follow-up `get-compendium-document` / import calls.
+
+```json
+{ "id": "1", "type": "dnd5e/filter-compendium-items",
+  "params": { "type": ["spell"], "spellLevel": { "min": 1, "max": 3 }, "spellSchool": ["evocation"] } }
+```
+
+---
+
 #### get-world-info
 
 Get information about the current Foundry world, system, version, entity counts, and available compendiums.
@@ -2922,14 +2973,18 @@ interface CompendiumMetadata {
 
 #### get-compendium
 
-Get full contents of a compendium pack, including all documents with their data.
+Get contents of a compendium pack, including documents with their data. Optional `types` / `ids` select a subset **server-side** (Foundry `type__in` / `_id__in` database queries on v13+; on v11/v12 the module transparently falls back to a full load with client-side filtering — the result is identical). Batch-fetching several known documents is one `get-compendium` call with `ids` instead of N `get-compendium-document` calls.
 
 **Params:**
 ```typescript
 interface GetCompendiumParams {
   packId: string;          // Compendium ID, e.g., "dnd5e.monsters"
+  types?: string[];        // Only documents of these sub-types, e.g. ["spell"] (empty array matches nothing)
+  ids?: string[];          // Only documents with these _ids (empty array matches nothing)
 }
 ```
+
+`documentCount` in the result reflects the returned (filtered) set. Omitting both params keeps the classic full-pack behavior.
 
 **Result:**
 ```typescript
@@ -2985,6 +3040,132 @@ interface CompendiumDocument {
 
 ---
 
+#### get-compendium-index
+
+Get the lightweight index of a pack — id/name/img/type per entry — without loading documents. Optional dot-path `fields` are re-indexed server-side and returned per entry (e.g. `system.level`, `system.details.cr`).
+
+**Params:**
+```typescript
+interface GetCompendiumIndexParams {
+  packId: string;
+  fields?: string[];       // Extra index fields as dot-paths
+}
+```
+
+**Result:**
+```typescript
+interface GetCompendiumIndexResult {
+  packId: string;
+  packType: string;        // Pack document type, e.g. "Actor"
+  packLabel: string;
+  total: number;
+  entries: CompendiumIndexEntry[];
+}
+
+interface CompendiumIndexEntry {
+  id: string;
+  name: string;
+  img: string | null;
+  type: string | null;                // Document sub-type, e.g. "npc", "spell"
+  fields?: Record<string, unknown>;   // Present when `fields` was requested
+}
+```
+
+---
+
+#### search-compendium
+
+Foundry's native index search within **one** pack: full-text `query` over searchable fields plus structured field filters with operators. Wire operator names are translated to Foundry's internal values by the module.
+
+**Params:**
+```typescript
+interface SearchCompendiumParams {
+  packId: string;
+  query?: string;              // Full-text query
+  filters?: CompendiumFilter[];
+  exclude?: string[];          // Document _ids to exclude
+  fields?: string[];           // Dot-paths to index before filtering and return per entry
+  limit?: number;              // Default 50, max 500
+  offset?: number;             // Default 0
+}
+
+interface CompendiumFilter {
+  field: string;               // Dot-path, e.g. "system.level"
+  operator?: 'EQUALS' | 'CONTAINS' | 'STARTS_WITH' | 'ENDS_WITH' | 'LESS_THAN'
+    | 'LESS_THAN_EQUAL' | 'GREATER_THAN' | 'GREATER_THAN_EQUAL' | 'BETWEEN' | 'IS_EMPTY';
+  value?: unknown;             // BETWEEN expects [min, max]
+  negate?: boolean;            // Default false
+}
+```
+
+Note: `CONTAINS` follows Foundry semantics — membership of the document value in an **array** `value`, not substring matching.
+
+**Result:**
+```typescript
+interface SearchCompendiumResult {
+  packId: string;
+  results: CompendiumIndexEntry[];
+  total: number;
+  hasMore: boolean;
+}
+```
+
+---
+
+#### get-compendium-document
+
+Get a single document from a pack by id, with its full raw data (`toObject()`), without loading the whole pack.
+
+**Params:**
+```typescript
+interface GetCompendiumDocumentParams {
+  packId: string;
+  documentId: string;
+}
+```
+
+**Result:**
+```typescript
+interface CompendiumDocumentResult {
+  id: string;
+  uuid: string;
+  name: string;
+  type: string;                    // Document sub-type ("" when absent)
+  img: string | null;
+  documentType: string;            // Pack document type, e.g. "Item"
+  data: Record<string, unknown>;   // Full document source
+}
+```
+
+---
+
+#### import-from-compendium
+
+Import a document from a pack into the world. Works for any pack type except `Adventure` (use the Foundry UI for adventures). Optional `name` / `folder` overrides.
+
+**Params:**
+```typescript
+interface ImportFromCompendiumParams {
+  packId: string;
+  documentId: string;
+  name?: string;           // Override the imported document's name
+  folder?: string;         // World folder id
+}
+```
+
+**Result:**
+```typescript
+interface ImportFromCompendiumResult {
+  imported: true;
+  worldId: string;         // Id of the created world document
+  uuid: string;
+  name: string;
+  documentType: string;
+}
+```
+
+---
+
 #### search-compendiums
 
 Search the index of **every** compendium pack by document name (case-insensitive substring). Reads only pack indexes — never full documents — and returns lightweight matches, so it stays fast across large packs. Use this to find a document by name across all packs (e.g. "goblin"); use `get-compendium` / `get-compendium-index` when you already know the pack.
@@ -3031,6 +3212,92 @@ An empty result is `[]`, never an error.
   ]
 }
 ```
+
+---
+
+#### search-compendium-pages
+
+Full-text search **inside** JournalEntry compendium packs — rules text and spell lists live in journal *pages*, which name-based index search cannot see. Matches the query against page names and (unless `searchContent: false`) page HTML content; content matches return a plain-text `snippet` (±100 chars around the first hit). Packs are scanned lazily — the search stops loading further packs once `limit` is reached.
+
+**Params:**
+```typescript
+interface SearchCompendiumPagesParams {
+  query: string;           // Substring, case-insensitive; blank → []
+  packIds?: string[];      // Explicit JournalEntry packs (unknown/non-journal pack → error); omitted → all journal packs
+  pageTypes?: string[];    // Page sub-types, e.g. ["rule", "spells"] (empty array matches nothing)
+  searchContent?: boolean; // Default true; false = names only (cheaper)
+  limit?: number;          // Default 25
+}
+```
+
+**Result:**
+```typescript
+type SearchCompendiumPagesResult = CompendiumPageMatch[];
+
+interface CompendiumPageMatch {
+  packId: string;
+  packLabel: string;
+  journalId: string;
+  journalName: string;
+  pageId: string;
+  pageName: string;
+  pageType: string;               // e.g. "rule", "spells", "class", "text"
+  uuid: string;                   // Page uuid — feed it to resolve-uuid for the full text
+  matchedIn: 'name' | 'content';
+  snippet: string | null;         // Context around the content match; null for name matches
+}
+```
+
+**Example:**
+```json
+// Command
+{ "id": "1", "type": "search-compendium-pages", "params": { "query": "grappled", "pageTypes": ["rule"] } }
+
+// Response
+{
+  "id": "1",
+  "success": true,
+  "data": [
+    {
+      "packId": "dnd5e.rules", "packLabel": "Rules (SRD)",
+      "journalId": "j1", "journalName": "Appendix A: Conditions",
+      "pageId": "p2", "pageName": "Grappled", "pageType": "rule",
+      "uuid": "Compendium.dnd5e.rules.JournalEntry.j1.JournalEntryPage.p2",
+      "matchedIn": "name", "snippet": null
+    }
+  ]
+}
+```
+
+---
+
+#### resolve-uuid
+
+Resolve any **absolute** Foundry UUID to its document: world documents (`Actor.x`), compendium documents (`Compendium.scope.pack.Item.x`), and embedded documents (`Actor.x.Item.y`, journal pages). This makes reference graphs walkable — class → ItemGrant advancement → features → effects, spell lists → spells — one call per hop.
+
+**Params:**
+```typescript
+interface ResolveUuidParams {
+  uuid: string;
+}
+```
+
+**Result:**
+```typescript
+interface ResolveUuidResult {
+  uuid: string;                    // Normalized uuid
+  documentName: string;            // Primary type, e.g. "Item", "Actor", "JournalEntryPage"
+  id: string;
+  name: string | null;
+  type: string | null;             // Sub-type, e.g. "spell"; null when the document has none
+  img: string | null;
+  pack: string | null;             // Pack collection for compendium documents, null for world
+  parentUuid: string | null;       // Parent uuid for embedded documents
+  data: Record<string, unknown>;   // Full document source (toObject())
+}
+```
+
+An unresolvable or malformed UUID returns `Document not found for UUID: <uuid>` as the error.
 
 ---
 
@@ -3466,6 +3733,47 @@ interface PostItemParams { actorId: string; itemId: string; showInChat?: boolean
 - `pf2e/use-consumable` — consume a consumable (decrements uses/quantity, posts to chat, applies embedded effects). Returns remaining uses/quantity.
 - `pf2e/cast-spell` — cast a spell via its spellcasting entry, with optional heightened `rank`.
 - `pf2e/post-item` — post any item's card to chat (returns the chat message id).
+
+#### Compendium search
+
+`pf2e/filter-compendium-actors`, `pf2e/filter-compendium-items` — specification search over compendium packs with a PF2e-native filter surface. Data paths verified against pf2e 7.12.2.
+
+```typescript
+interface Pf2eFilterCompendiumActorsParams {
+  packIds?: string[];      // Explicit Actor packs; omitted → all Actor packs (bestiaries)
+  name?: string;
+  type?: string[];         // "army" | "character" | "familiar" | "hazard" | "loot" | "npc" | "party" | "vehicle"
+  level?: { min?: number; max?: number };   // Negative creature levels are valid (e.g. min: -1)
+  traits?: string[];       // ALL listed traits must be present, e.g. ["undead", "incorporeal"]
+  rarity?: string[];       // "common" | "uncommon" | "rare" | "unique"
+  size?: string[];         // "tiny" | "sm" | "med" | "lg" | "huge" | "grg"
+  maxHp?: { min?: number; max?: number };
+  ac?: { min?: number; max?: number };
+  limit?: number;          // 1..200, default 50
+  offset?: number;
+}
+
+interface Pf2eFilterCompendiumItemsParams {
+  packIds?: string[];
+  name?: string;
+  type?: string[];         // All 25 PF2e item types: "feat", "spell", "equipment", "weapon", "ancestry", …
+  level?: { min?: number; max?: number };   // Item/feat level; spell rank for spells
+  traits?: string[];       // ALL-of
+  rarity?: string[];
+  category?: string[];     // Feat category: "class", "skill", "general", "ancestry", …
+  traditions?: string[];   // ANY-of, spells: "arcane" | "divine" | "occult" | "primal"
+  priceGold?: { min?: number; max?: number };  // Price normalized to gp from the {pp,gp,sp,cp} coins object
+  limit?: number;
+  offset?: number;
+}
+```
+
+Both return `{ results: { id, name, level, packId, uuid }[], total, hasMore }` — entries carry `level` (the primary PF2e content-selection axis) and are sorted by level → name → id.
+
+```json
+{ "id": "1", "type": "pf2e/filter-compendium-items",
+  "params": { "type": ["feat"], "level": { "min": 1, "max": 4 }, "traits": ["fighter"], "category": ["class"] } }
+```
 
 ---
 
