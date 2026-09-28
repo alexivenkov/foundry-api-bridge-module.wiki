@@ -4,9 +4,17 @@ The module connects to your server as a WebSocket **client**. Your server sends 
 
 ## Connection
 
-- Foundry connects to: `ws://your-server:port/ws`
-- Protocol: JSON messages
-- Auto-reconnect: Configurable interval and max attempts
+The module is the WebSocket **client**. It opens two outgoing connections, authenticated with the API key from the module settings, and keeps them open for as long as the world is open on the GM's client:
+
+| Channel | Default URL | Serves |
+|---|---|---|
+| MCP | `wss://foundry-mcp.com/ws` | AI assistants over MCP (`https://foundry-mcp.com/mcp` and the code-mode endpoint `https://foundry-mcp.com/mcp/code`) |
+| API | `wss://api.foundry-mcp.com/v1/connect` | The public REST API at `api.foundry-mcp.com` |
+
+- Protocol: JSON text frames, one message per frame.
+- Reconnect: the delay doubles from the configured base (5 s) up to a 60 s ceiling with up to 1 s of jitter. By default the module keeps trying while the world is open (**Max Reconnect Attempts** = 0).
+- Heartbeat: the module sends `{ "type": "ping", "ts": <ms> }` every 25 s (the first one a second after connecting) and expects `{ "type": "pong" }`. Once a server has answered a ping, an unanswered one (10 s) closes the socket and the module reconnects at once. Ping and pong frames never reach the command router.
+- Legacy aliases: `roll-ability`, `roll-skill`, `roll-save`, `roll-attack`, `roll-damage`, `roll-perception`, `use-item` and `activate-item` are aliases of the `dnd5e/*` commands and require the D&D 5e system.
 
 ## Message Format
 
@@ -39,7 +47,7 @@ interface CommandResponse {
 
 #### roll-dice
 
-Execute arbitrary dice formula.
+Execute arbitrary dice formula. Formulas longer than 200 characters or rolling more than 1000 dice are rejected before evaluation (`Roll formula asks for too many dice (N > 1000)`).
 
 **Params:**
 ```typescript
@@ -182,6 +190,25 @@ interface RollDamageParams {
   critical?: boolean;    // Double dice
   showInChat?: boolean;
 }
+```
+
+---
+
+#### dnd5e/roll-perception
+
+Roll the actor's Perception (`prc`) skill check. Returns the standard `RollResult`. The bare `roll-perception` is a legacy alias.
+
+**Params:**
+```typescript
+interface RollPerceptionParams {
+  actorId: string;
+  showInChat?: boolean;
+}
+```
+
+**Example:**
+```json
+{ "id": "1", "type": "dnd5e/roll-perception", "params": { "actorId": "abc123", "showInChat": true } }
 ```
 
 ---
@@ -950,12 +977,14 @@ interface ExportChatResult {
 
 #### get-journals
 
-Get a list of all journal entries in the world.
+Get a list of all journal entries in the world. With `light: true` the result is an index without page text, which is what the server uses for lists and search.
 
 **Params:**
 ```typescript
-// No parameters required
-interface GetJournalsParams {}
+interface GetJournalsParams {
+  light?: boolean;   // Index only: pages carry id/name/type/src but no text, markdown or enrichedText,
+                     // and enrichment is skipped — fast on large worlds (module 8.12+)
+}
 ```
 
 **Result:**
@@ -1701,6 +1730,132 @@ interface SceneTokensResult {
 
 ---
 
+#### get-token
+
+Get one token on a scene with its actor link, position, HP and AC.
+
+**Params:**
+```typescript
+interface GetTokenParams {
+  sceneId?: string;   // Defaults to the active scene
+  tokenId: string;
+}
+```
+
+**Result:**
+```typescript
+interface TokenDetail {
+  id: string;
+  sceneId: string;
+  name: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  elevation: number;
+  rotation: number;
+  hidden: boolean;
+  disposition: 'hostile' | 'neutral' | 'friendly' | 'secret';
+  actorId: string | null;
+  textureSrc: string;
+  hp: { current: number; max: number } | null;
+  ac: number | null;
+}
+```
+
+---
+
+#### get-token-by-actor
+
+Find the token that represents an actor on a scene.
+
+**Params:**
+```typescript
+interface GetTokenByActorParams {
+  sceneId?: string;   // Defaults to the active scene
+  actorId: string;
+}
+```
+
+**Result:** `TokenDetail` (see `get-token`).
+
+---
+
+#### get-tokens-in-range
+
+List the tokens within a distance of a point, nearest first. The origin is in pixels; `range` and `distance` are in the scene's grid units. Distance uses Chebyshev geometry (a diagonal step counts as one grid space), measured from the origin to the nearest edge of each token.
+
+**Params:**
+```typescript
+interface GetTokensInRangeParams {
+  sceneId?: string;        // Defaults to the active scene
+  originX: number;         // Pixels
+  originY: number;
+  range: number;           // Grid units, e.g. feet
+  excludeTokenId?: string; // Leave out the origin token itself
+}
+```
+
+**Result:**
+```typescript
+interface GetTokensInRangeResult {
+  sceneId: string;
+  origin: { x: number; y: number };
+  range: number;
+  units: string;           // Scene grid units, e.g. "ft"
+  tokens: Array<{
+    id: string;
+    name: string;
+    x: number;
+    y: number;
+    distance: number;
+    actorId: string | null;
+    disposition: 'hostile' | 'neutral' | 'friendly' | 'secret';
+  }>;
+}
+```
+
+---
+
+#### set-token-target
+
+Target or untarget a token on the active scene for the GM user.
+
+**Params:**
+```typescript
+interface SetTokenTargetParams {
+  tokenId: string;
+  targeted: boolean;
+  releaseOthers?: boolean; // Drop the existing targets first (default true)
+}
+```
+
+**Result:**
+```typescript
+interface SetTokenTargetResult {
+  tokenId: string;
+  targeted: boolean;
+}
+```
+
+---
+
+#### clear-targets
+
+Release every token the GM user is targeting.
+
+**Params:** none (`{}`).
+
+**Result:**
+```typescript
+interface ClearTargetsResult {
+  cleared: true;
+  count: number;   // Targets released
+}
+```
+
+---
+
 ### Scene Management
 
 #### get-scene
@@ -2000,6 +2155,117 @@ interface CaptureSceneResult {
 
 ---
 
+#### create-scene
+
+Create a scene.
+
+**Params:**
+```typescript
+interface CreateSceneParams {
+  name: string;
+  width?: number;
+  height?: number;
+  grid?: {
+    type?: 'gridless' | 'square' | 'hexPointyOdd' | 'hexPointyEven' | 'hexFlatOdd' | 'hexFlatEven';
+    size?: number;       // Pixels per grid space
+    distance?: number;   // Units per grid space
+    units?: string;      // e.g. "ft"
+  };
+  background?: string;   // Image path or URL
+  foreground?: string;
+  padding?: number;
+  navigation?: boolean;  // Show in the scene navigation bar
+  navName?: string;
+  navOrder?: number;
+  fogExploration?: boolean;
+  darkness?: number;     // 0-1
+  folder?: string;       // Folder ID
+}
+```
+
+**Result:**
+```typescript
+interface SceneSummary {
+  id: string;
+  uuid: string;
+  name: string;
+  active: boolean;
+  width: number;
+  height: number;
+  background: string | null;
+  navigation: boolean;
+  navName: string | null;
+  navOrder: number;
+  folder: string | null;
+  grid: { type: SceneGridType; size: number; distance: number; units: string };
+}
+```
+
+---
+
+#### update-scene
+
+Update a scene. Same fields as `create-scene`, all optional, plus `sceneId`. `navName: null` clears the navigation name and `folder: null` moves the scene to the root.
+
+**Params:**
+```typescript
+interface UpdateSceneParams {
+  sceneId: string;
+  name?: string;
+  width?: number;
+  height?: number;
+  grid?: SceneGridConfig;
+  background?: string;
+  foreground?: string;
+  padding?: number;
+  navigation?: boolean;
+  navName?: string | null;
+  navOrder?: number;
+  fogExploration?: boolean;
+  darkness?: number;
+  folder?: string | null;
+}
+```
+
+**Result:** `SceneSummary` (see `create-scene`).
+
+---
+
+#### delete-scene
+
+**Params:** `{ sceneId: string }`
+
+**Result:** `{ deleted: true, sceneId: string }`
+
+---
+
+#### clone-scene
+
+Duplicate a scene with everything placed on it.
+
+**Params:**
+```typescript
+interface CloneSceneParams {
+  sourceId: string;
+  name?: string;     // Name of the copy
+  folder?: string;   // Folder ID
+}
+```
+
+**Result:** `SceneSummary` of the new scene.
+
+---
+
+#### view-scene
+
+Show a scene on the GM's canvas without activating it for players (compare `activate-scene`).
+
+**Params:** `{ sceneId: string }`
+
+**Result:** `{ viewed: true, sceneId: string }`
+
+---
+
 ### Item Management
 
 #### get-items
@@ -2061,6 +2327,135 @@ interface GetItemParams {
 **Example:**
 ```json
 { "id": "1", "type": "get-item", "params": { "itemId": "item-1" } }
+```
+
+---
+
+#### filter-items
+
+Search world-level items with structured D&D 5e-aware filters. All filters combine with AND; values inside an array filter combine with OR. Returns minimal `{ id, name }` summaries — use `get-item` for details. An item that lacks a filtered field is silently excluded.
+
+**Params:**
+```typescript
+interface FilterItemsParams {
+  name?: string;                 // substring, case-insensitive
+  type?: string[];               // 'weapon' | 'equipment' | 'consumable' | 'tool' | 'container' | 'loot' | 'spell' |
+                                 // 'feat' | 'background' | 'race' | 'class' | 'subclass' | 'feature'
+  rarity?: string[];             // 'common' | 'uncommon' | 'rare' | 'veryRare' | 'legendary' | 'artifact'
+  spellSchool?: string[];        // 'abjuration' | 'conjuration' | 'divination' | 'enchantment' | 'evocation' |
+                                 // 'illusion' | 'necromancy' | 'transmutation'
+  requiresAttunement?: boolean;
+  identified?: boolean;
+  hasActivities?: boolean;
+  isContainer?: boolean;
+  weight?: { min?: number; max?: number };
+  price?: { min?: number; max?: number };
+  spellLevel?: { min?: number; max?: number };
+  folder?: { id?: string; name?: string; recursive?: boolean };
+  limit?: number;                // 1-200, default 50
+  offset?: number;               // ≥ 0, default 0
+}
+```
+
+**Result:**
+```typescript
+interface FilterItemsResult {
+  results: Array<{ id: string; name: string }>;
+  total: number;             // count after filtering, before pagination
+  hasMore: boolean;
+}
+```
+
+**Example:**
+```json
+{ "id": "1", "type": "filter-items", "params": { "type": ["spell"], "spellLevel": { "min": 1, "max": 3 }, "spellSchool": ["evocation"] } }
+```
+
+---
+
+#### create-item
+
+Create a world-level item (not in an actor's inventory).
+
+**Params:**
+```typescript
+interface CreateItemParams {
+  name: string;
+  type: string;                     // System item type, e.g. "weapon", "spell"
+  folder?: string;                  // Folder ID
+  img?: string;
+  system?: Record<string, unknown>; // System-specific data
+}
+```
+
+**Result:**
+```typescript
+interface WorldItemResult {
+  id: string;
+  uuid: string;
+  name: string;
+  type: string;
+  img: string;
+  folder: string | null;
+}
+```
+
+---
+
+#### create-item-from-compendium
+
+Import an item from a compendium pack into the world (not onto an actor; see `add-item-from-compendium` for that).
+
+**Params:**
+```typescript
+interface CreateItemFromCompendiumParams {
+  packId: string;     // e.g. "dnd5e.items"
+  itemId: string;     // Document ID inside the pack
+  name?: string;      // Rename the imported copy
+  folder?: string;    // Folder ID
+}
+```
+
+**Result:** `WorldItemResult` (see `create-item`). Errors: `Compendium pack not found: <packId>`, `Item not found in compendium: <itemId>`.
+
+---
+
+#### update-item
+
+Update a world-level item.
+
+**Params:**
+```typescript
+interface UpdateItemParams {
+  itemId: string;
+  name?: string;
+  img?: string;
+  folder?: string | null;           // null = move to root
+  system?: Record<string, unknown>;
+}
+```
+
+**Result:** `WorldItemResult` (see `create-item`).
+
+---
+
+#### delete-item
+
+Delete a world-level item.
+
+**Params:**
+```typescript
+interface DeleteItemParams {
+  itemId: string;
+}
+```
+
+**Result:**
+```typescript
+interface DeleteItemResult {
+  deleted: true;
+  itemId: string;
+}
 ```
 
 ---
@@ -3176,7 +3571,7 @@ interface SearchCompendiumsParams {
   query: string;           // Name substring, case-insensitive (required)
   type?: string;           // Filter by pack document type: "Actor" | "Item" | "JournalEntry" | "RollTable" | "Scene" | "ActiveEffect"
   system?: string;         // Filter by system, e.g. "dnd5e"
-  limit?: number;          // Max matches, default 100 (capped in the module)
+  limit?: number;          // Max matches, default 100, capped at 500
 }
 ```
 
@@ -3226,7 +3621,7 @@ interface SearchCompendiumPagesParams {
   packIds?: string[];      // Explicit JournalEntry packs (unknown/non-journal pack → error); omitted → all journal packs
   pageTypes?: string[];    // Page sub-types, e.g. ["rule", "spells"] (empty array matches nothing)
   searchContent?: boolean; // Default true; false = names only (cheaper)
-  limit?: number;          // Default 25
+  limit?: number;          // Default 25, capped at 200
 }
 ```
 
@@ -3597,7 +3992,7 @@ interface DeleteRollTableParams {
 
 ---
 
-### Door Management
+### Walls & Doors
 
 #### set-door-state
 
@@ -3645,6 +4040,499 @@ interface SetDoorStateResult {
 // Response
 { "id": "2", "success": true, "data": { "wallId": "wall-door-1", "door": 1, "previousState": 1, "newState": 2 } }
 ```
+
+---
+
+#### get-walls
+
+List the walls of a scene.
+
+**Params:** `{ sceneId?: string }` — defaults to the active scene.
+
+**Result:**
+```typescript
+interface GetWallsResult {
+  sceneId: string;
+  walls: WallSummary[];
+}
+
+interface WallSummary {
+  id: string;
+  c: [number, number, number, number];     // x1, y1, x2, y2 in pixels
+  door: 'none' | 'door' | 'secret';
+  doorState: 'closed' | 'open' | 'locked';
+  move: 'none' | 'normal' | 'limited';     // Movement restriction
+  sense: 'none' | 'normal' | 'limited';    // Vision restriction
+  sound: 'none' | 'normal' | 'limited';
+  light: 'none' | 'normal' | 'limited';
+  dir: 'both' | 'left' | 'right';          // Side the wall blocks
+}
+```
+
+---
+
+#### create-wall
+
+**Params:**
+```typescript
+interface CreateWallParams {
+  sceneId?: string;                        // Defaults to the active scene
+  c: [number, number, number, number];
+  door?: 'none' | 'door' | 'secret';
+  doorState?: 'closed' | 'open' | 'locked';
+  move?: 'none' | 'normal' | 'limited';
+  sense?: 'none' | 'normal' | 'limited';
+  sound?: 'none' | 'normal' | 'limited';
+  light?: 'none' | 'normal' | 'limited';
+  dir?: 'both' | 'left' | 'right';
+}
+```
+
+**Result:** `WallSummary` (see `get-walls`).
+
+---
+
+#### update-wall
+
+Same fields as `create-wall`, all optional, plus `wallId`.
+
+**Params:** `{ sceneId?: string, wallId: string, c?, door?, doorState?, move?, sense?, sound?, light?, dir? }`
+
+**Result:** `WallSummary`.
+
+---
+
+#### delete-wall
+
+**Params:** `{ sceneId?: string, wallId: string }`
+
+**Result:** `{ deleted: true, wallId: string, sceneId: string }`
+
+---
+
+### Notes
+
+Map notes (journal pins) on a scene. `sceneId` defaults to the active scene everywhere.
+
+#### get-notes
+
+**Params:** `{ sceneId?: string }`
+
+**Result:**
+```typescript
+interface GetNotesResult {
+  sceneId: string;
+  notes: NoteSummary[];
+}
+
+interface NoteSummary {
+  id: string;
+  x: number;
+  y: number;
+  entryId: string | null;   // Linked JournalEntry
+  pageId: string | null;    // Linked page inside the entry
+  text: string | null;      // Label override
+  iconSrc: string;
+  iconTint: string | null;
+  iconSize: number;
+  fontSize: number;
+  textAnchor: 'center' | 'bottom' | 'top' | 'left' | 'right';
+  textColor: string | null;
+  global: boolean;          // Visible to everyone regardless of vision
+}
+```
+
+---
+
+#### create-note
+
+**Params:**
+```typescript
+interface CreateNoteParams {
+  sceneId?: string;
+  x: number;
+  y: number;
+  entryId?: string;
+  pageId?: string;
+  text?: string;
+  iconSrc?: string;
+  iconTint?: string;
+  iconSize?: number;
+  fontSize?: number;
+  textAnchor?: 'center' | 'bottom' | 'top' | 'left' | 'right';
+  textColor?: string;
+  global?: boolean;
+}
+```
+
+**Result:** `NoteSummary` (see `get-notes`).
+
+---
+
+#### update-note
+
+Same fields as `create-note`, all optional, plus `noteId`. `entryId`, `pageId`, `text`, `iconTint` and `textColor` accept `null` to clear the value.
+
+**Result:** `NoteSummary`.
+
+---
+
+#### delete-note
+
+**Params:** `{ sceneId?: string, noteId: string }`
+
+**Result:** `{ deleted: true, noteId: string, sceneId: string }`
+
+---
+
+### Folders
+
+#### get-folders
+
+**Params:**
+```typescript
+interface GetFoldersParams {
+  type?: 'Actor' | 'Item' | 'Scene' | 'JournalEntry' | 'RollTable' | 'Macro' | 'Cards' | 'Playlist' | 'Compendium';
+}
+```
+
+**Result:** `FolderSummary[]`
+```typescript
+interface FolderSummary {
+  id: string;
+  name: string;
+  type: FolderDocumentType;
+  color: string | null;
+  description: string | null;
+  parentId: string | null;
+  sort: number;
+}
+```
+
+---
+
+#### get-folder
+
+**Params:**
+```typescript
+interface GetFolderParams {
+  folderId: string;
+  includeSubfolders?: boolean;   // Nest child folders in `subfolders`
+  includeContents?: boolean;     // Add `contentIds` of the documents inside
+}
+```
+
+**Result:**
+```typescript
+interface FolderTreeEntry extends FolderSummary {
+  subfolders: FolderTreeEntry[];
+  contentIds?: string[];
+}
+```
+
+---
+
+#### create-folder
+
+**Params:**
+```typescript
+interface CreateFolderParams {
+  name: string;
+  type: FolderDocumentType;
+  parentId?: string;
+  color?: string;        // e.g. "#ff0000"
+  description?: string;
+  sort?: number;
+}
+```
+
+**Result:** `FolderSummary`.
+
+---
+
+#### update-folder
+
+**Params:**
+```typescript
+interface UpdateFolderParams {
+  folderId: string;
+  name?: string;
+  parentId?: string | null;   // null = move to root
+  color?: string;
+  description?: string;
+  sort?: number;
+}
+```
+
+**Result:** `FolderSummary`.
+
+---
+
+#### delete-folder
+
+**Params:**
+```typescript
+interface DeleteFolderParams {
+  folderId: string;
+  deleteSubfolders?: boolean;  // Omitted → Foundry's default: subfolders are kept and moved up one level
+  deleteContents?: boolean;    // Omitted → Foundry's default: documents are kept and moved up one level
+}
+```
+
+**Result:** `{ deleted: true, folderId: string }`
+
+---
+
+### Macros
+
+Script macros (`type: "script"`) are arbitrary JavaScript with GM rights. Creating, updating or executing one is refused unless **Allow Script Macros** is on in the module settings, with the error `Script macros are disabled. Enable "Allow Script Macros" in module settings to manage script-type macros via API.` Chat macros are always allowed.
+
+#### get-macros
+
+**Params:** `{ type?: 'chat' | 'script' }`
+
+**Result:** `MacroSummary[]`
+```typescript
+interface MacroSummary {
+  id: string;
+  uuid: string;
+  name: string;
+  type: 'chat' | 'script';
+  img: string;
+  scope: 'global' | 'actors' | 'actor';
+  folder: string | null;
+  authorId: string | null;
+}
+```
+
+---
+
+#### get-macro
+
+**Params:** `{ macroId: string }`
+
+**Result:** `MacroDetail` — `MacroSummary` plus `command: string` (the macro body).
+
+---
+
+#### create-macro
+
+**Params:**
+```typescript
+interface CreateMacroParams {
+  name: string;
+  type: 'chat' | 'script';
+  command: string;
+  scope?: 'global' | 'actors' | 'actor';
+  img?: string;
+  folder?: string;
+}
+```
+
+**Result:** `MacroDetail`.
+
+---
+
+#### update-macro
+
+Same fields as `create-macro`, all optional, plus `macroId`; `folder: null` moves the macro to the root.
+
+**Result:** `MacroDetail`.
+
+---
+
+#### delete-macro
+
+**Params:** `{ macroId: string }`
+
+**Result:** `{ deleted: true, macroId: string }`
+
+---
+
+#### execute-macro
+
+Run a macro. `actorId` and `tokenId` set the `actor` and `token` the macro sees; the token must be on the active scene.
+
+**Params:**
+```typescript
+interface ExecuteMacroParams {
+  macroId: string;
+  actorId?: string;
+  tokenId?: string;
+}
+```
+
+**Result:**
+```typescript
+interface ExecuteMacroResult {
+  executed: true;
+  macroId: string;
+  macroName: string;
+  macroType: 'chat' | 'script';
+}
+```
+
+---
+
+### Playlists & Sounds
+
+#### get-playlists
+
+**Params:** none (`{}`).
+
+**Result:** `PlaylistSummary[]`
+```typescript
+interface PlaylistSummary {
+  id: string;
+  uuid: string;
+  name: string;
+  mode: 'disabled' | 'sequential' | 'shuffle' | 'simultaneous' | 'soundboard';
+  channel: 'music' | 'environment' | 'interface' | null;
+  fade: number | null;         // Fade duration in ms
+  playing: boolean;
+  description: string | null;
+  folder: string | null;
+  soundCount: number;
+}
+```
+
+---
+
+#### get-playlist
+
+**Params:** `{ playlistId: string }`
+
+**Result:** `PlaylistDetail` — `PlaylistSummary` plus `sounds`:
+```typescript
+interface PlaylistSoundSummary {
+  id: string;
+  name: string;
+  path: string;
+  playing: boolean;
+  volume: number;    // 0-1
+  repeat: boolean;
+}
+```
+
+---
+
+#### play-playlist / stop-playlist
+
+**Params:** `{ playlistId: string }`
+
+**Result:** `{ playing: true, playlistId: string, soundCount: number }` / `{ stopped: true, playlistId: string }`
+
+---
+
+#### play-sound-in-playlist / stop-sound-in-playlist
+
+**Params:** `{ playlistId: string, soundId: string }`
+
+**Result:** `{ playing: true, playlistId, soundId, soundName }` / `{ stopped: true, playlistId, soundId }`
+
+---
+
+#### play-sound-once
+
+Play an audio file once, outside any playlist.
+
+**Params:**
+```typescript
+interface PlaySoundOnceParams {
+  src: string;          // Audio file path or URL
+  volume?: number;      // 0-1, default 0.8
+  loop?: boolean;       // default false
+  broadcast?: boolean;  // Play for every connected client, default true
+}
+```
+
+**Result:** `{ playing: true, src: string, broadcast: boolean }`
+
+---
+
+#### add-sound-to-playlist
+
+**Params:**
+```typescript
+interface AddSoundToPlaylistParams {
+  playlistId: string;
+  name: string;
+  path: string;
+  volume?: number;
+  repeat?: boolean;
+  description?: string;
+}
+```
+
+**Result:** `PlaylistSoundSummary` (see `get-playlist`).
+
+---
+
+### World Time & Pause
+
+#### get-world-time
+
+**Params:** none. **Result:** `{ worldTime: number }` — game time in seconds.
+
+#### advance-time
+
+**Params:** `{ seconds: number }` — seconds to add to the world time. **Result:** `{ worldTime: number, advancedBy: number }`
+
+#### set-world-time
+
+**Params:** `{ worldTime: number }`. **Result:** `{ worldTime: number }`
+
+#### pause-game / resume-game / get-pause-state
+
+**Params:** none. **Result:** `{ paused: true }` / `{ paused: false }` / `{ paused: boolean }`
+
+---
+
+### UI Helpers
+
+#### notify
+
+Show a Foundry notification on the GM's client.
+
+**Params:**
+```typescript
+interface NotifyParams {
+  message: string;
+  type?: 'info' | 'warn' | 'error' | 'success';  // default "info"; "success" falls back to "info" on cores without it
+  permanent?: boolean;                           // Stay until dismissed
+}
+```
+
+**Result:** `{ shown: true, type: NotifyType }`
+
+---
+
+#### pan-canvas
+
+Pan or zoom the GM's canvas (`canvas.animatePan`).
+
+**Params:** `{ x?: number, y?: number, scale?: number, duration?: number }` — target pixels, zoom factor, animation length in ms.
+
+**Result:** `{ panned: true }`
+
+---
+
+#### ping-location
+
+Ping a point on the canvas for every connected user, like Foundry's long-press ping.
+
+**Params:**
+```typescript
+interface PingLocationParams {
+  x: number;
+  y: number;
+  style?: 'pulse' | 'arrow' | 'alert' | 'chevron';
+  color?: string;
+  duration?: number;   // ms
+}
+```
+
+**Result:** `{ pinged: true, x: number, y: number }`
 
 ---
 
