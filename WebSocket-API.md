@@ -97,6 +97,8 @@ Roll a D&D 5e skill check.
 interface RollSkillParams {
   actorId: string;
   skill: SkillKey;       // See skill keys table
+  advantage?: boolean;     // Roll 2d20kh (module 8.13+)
+  disadvantage?: boolean;  // Roll 2d20kl; both flags at once → validation error
   showInChat?: boolean;
 }
 ```
@@ -119,6 +121,7 @@ interface RollSkillParams {
 ```json
 // Canonical name (v8.6.0+); the legacy "roll-skill" is still accepted as a deprecated alias
 { "id": "2", "type": "dnd5e/roll-skill", "params": { "actorId": "abc123", "skill": "ste" } }
+{ "id": "3", "type": "dnd5e/roll-skill", "params": { "actorId": "abc123", "skill": "ste", "disadvantage": true } }
 ```
 
 ---
@@ -134,6 +137,8 @@ Roll a D&D 5e saving throw.
 interface RollSaveParams {
   actorId: string;
   ability: AbilityKey;   // "str", "dex", "con", "int", "wis", "cha"
+  advantage?: boolean;     // Roll 2d20kh (module 8.13+)
+  disadvantage?: boolean;  // Roll 2d20kl; both flags at once → validation error
   showInChat?: boolean;
 }
 ```
@@ -151,6 +156,8 @@ Roll a D&D 5e ability check.
 interface RollAbilityParams {
   actorId: string;
   ability: AbilityKey;
+  advantage?: boolean;     // Roll 2d20kh (module 8.13+)
+  disadvantage?: boolean;  // Roll 2d20kl; both flags at once → validation error
   showInChat?: boolean;
 }
 ```
@@ -202,6 +209,8 @@ Roll the actor's Perception (`prc`) skill check. Returns the standard `RollResul
 ```typescript
 interface RollPerceptionParams {
   actorId: string;
+  advantage?: boolean;     // Roll 2d20kh (module 8.13+)
+  disadvantage?: boolean;  // Roll 2d20kl; both flags at once → validation error
   showInChat?: boolean;
 }
 ```
