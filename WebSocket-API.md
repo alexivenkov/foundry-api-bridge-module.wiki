@@ -66,6 +66,8 @@ interface RollResult {
   dice: DiceResult[];
   isCritical?: boolean;
   isFumble?: boolean;
+  mode?: 'advantage' | 'normal' | 'disadvantage';  // What dnd5e applied to a d20 roll (module 8.14+)
+  kept?: number;                                    // The d20 result that stayed after kh/kl
 }
 
 interface DiceResult {
@@ -180,6 +182,8 @@ interface RollAttackParams {
   showInChat?: boolean;
 }
 ```
+
+With Midi-QOL active the flags are also passed as `midiOptions.advantage/disadvantage` and `midiOptions.workflowOptions.advantage/disadvantage` (module 8.14+): Midi rebuilds `advantage` from its own tracker, which only reads those. The result's `mode` and `kept` show what was applied.
 
 ---
 
@@ -670,7 +674,9 @@ Update actor properties.
 **Params:**
 ```typescript
 interface UpdateActorParams {
-  actorId: string;
+  actorId?: string;       // World actor. Either this or tokenId is required.
+  tokenId?: string;       // One token's actor instead (module 8.14+): the synthetic actor of an unlinked token
+  sceneId?: string;       // Scene the token is on; defaults to the active scene
   name?: string;
   img?: string;
   folder?: string;
@@ -678,7 +684,7 @@ interface UpdateActorParams {
 }
 ```
 
-**Result:** `ActorResult`
+**Result:** `ActorResult`, with `tokenId` echoed when a token was addressed.
 
 **Example:**
 ```json
@@ -694,6 +700,51 @@ interface UpdateActorParams {
   }
 }
 ```
+
+---
+
+#### dnd5e/apply-damage
+
+Apply damage through dnd5e's `Actor5e#applyDamage` (module 8.14+): temp HP absorbs it first, and resistances, immunities and vulnerabilities apply when a damage type is given. The bare `apply-damage` is an alias.
+
+**Params:**
+```typescript
+interface ApplyDamageParams {
+  actorId?: string;       // World actor. Either this or tokenId is required.
+  tokenId?: string;       // One token's actor: an unlinked token takes the hit alone
+  sceneId?: string;       // Defaults to the active scene
+  amount: number;         // Before resistances
+  type?: string;          // dnd5e damage type: "slashing", "fire", …
+}
+```
+
+**Result:**
+```typescript
+interface HitPointsChangeResult {
+  actorId: string;
+  tokenId?: string;
+  hpBefore: number;
+  hpAfter: number;
+  tempBefore: number;
+  tempAfter: number;
+  maxHp: number;
+}
+```
+
+**Example:**
+```json
+{ "id": "1", "type": "apply-damage", "params": { "tokenId": "goblin-3", "amount": 7, "type": "slashing" } }
+```
+
+---
+
+#### dnd5e/apply-healing
+
+Heal through `Actor5e#applyDamage` with the `healing` type (module 8.14+). The bare `apply-healing` is an alias.
+
+**Params:** `{ actorId?: string, tokenId?: string, sceneId?: string, amount: number }`
+
+**Result:** `HitPointsChangeResult` (see `dnd5e/apply-damage`).
 
 ---
 
@@ -1617,6 +1668,7 @@ interface CreateTokenParams {
   elevation?: number;
   rotation?: number;     // Degrees
   scale?: number;
+  actorLink?: boolean;   // Linked to the actor (shared HP/effects) or an independent copy (module 8.14+)
 }
 ```
 
@@ -1633,6 +1685,11 @@ interface TokenResult {
   hidden: boolean;
   img: string;
   disposition: number;   // -1: hostile, 0: neutral, 1: friendly
+  actorLink: boolean;    // Shares its actor's data (linked) or is an independent copy (module 8.14+)
+  hp?: { value: number; max: number };
+  ac?: number;
+  conditions: string[];
+  warning?: string;      // "unlinked_character_token": a player character placed as an unlinked copy
 }
 ```
 
@@ -1685,11 +1742,13 @@ interface TokenResult {
   hidden: boolean;
   img: string;
   disposition: number;
+  actorLink: boolean;       // Linked to its actor or an independent copy (module 8.14+)
   hp?: { value: number; max: number };
   ac?: number;
   conditions: string[];
   pathCost?: number;        // Movement cost in grid units (when pathfinding used)
   doorsOpened?: string[];   // Wall IDs of doors opened during movement
+  warning?: string;         // "unlinked_character_token"
 }
 ```
 
@@ -1712,6 +1771,7 @@ interface UpdateTokenParams {
   displayName?: number;
   disposition?: number;  // -1, 0, 1
   lockRotation?: boolean;
+  actorLink?: boolean;   // Link or unlink the token from its actor (module 8.14+)
 }
 ```
 
@@ -1766,6 +1826,7 @@ interface TokenDetail {
   hidden: boolean;
   disposition: 'hostile' | 'neutral' | 'friendly' | 'secret';
   actorId: string | null;
+  actorLink: boolean;
   textureSrc: string;
   hp: { current: number; max: number } | null;
   ac: number | null;
@@ -2567,6 +2628,10 @@ interface UseItemResult {
   activityUsed?: ActivityInfo;
   rolls: RollResult[];
   chatMessageId?: string;
+  status?: ActivationStatus;            // Only for a self-targeted heal (see below)
+  dialog?: UserDialogKind;
+  warning?: string;                     // "no_roll_performed": the card was posted but nothing was rolled
+  appliedHealing?: AppliedHitPoints;    // HP before/after per token, when the module or Midi-QOL applied it
 }
 
 interface ActivityInfo {
@@ -2575,6 +2640,8 @@ interface ActivityInfo {
   type: string;
 }
 ```
+
+A **self-targeted heal activity** (Second Wind, Lay on Hands on yourself) runs through the `dnd5e/activate-item` pipeline instead (module 8.14+): the healing roll is made and applied — by Midi-QOL, or by the module without it — and the answer carries `status`, `appliedHealing` and, when nothing was rolled, `warning: "no_roll_performed"` rather than a silent success.
 
 **Example:**
 ```json
@@ -2625,8 +2692,22 @@ interface ActivateItemParams {
   targetTokenIds?: string[]; // Token IDs on the active scene to set as targets before activation
   templatePosition?: { x: number; y: number; direction?: number };  // Position for spell template
   spellLevel?: number;       // Cast at a specific spell level
+
+  // module 8.14+
+  attackerTokenId?: string;  // Act as this token of the actor (its synthetic actor when unlinked); controlled first
+  attackMode?: string;       // "oneHanded" | "twoHanded" | "offhand" | "thrown" | "thrown-offhand"
+  ammunition?: string | false; // Ammunition item id, or false to attack without consuming any
+  consume?: { spellSlot?: boolean; itemUses?: boolean; ammunition?: boolean };
+  fastForward?: boolean;     // Default true: skip every dialog, auto-roll attack and damage
+  advantage?: boolean;       // One-off, this use only — no effect document is created
+  disadvantage?: boolean;
+  attackBonus?: number | string;  // Added to this attack roll: 2, "1d4"
+  damageBonus?: string;      // Added to the first damage part: "1d6" for Sneak Attack
+  targetAcBonus?: number;    // Added to every target's AC for this hit check (Midi-QOL only)
 }
 ```
+
+Both flags at once are a validation error (`Cannot have both advantage and disadvantage`).
 
 **Result:**
 ```typescript
@@ -2635,12 +2716,28 @@ interface ActivateItemResult {
   itemName: string;          // Display name of the item (e.g., "Longsword", "Fireball")
   itemType: string;          // Item type: "weapon", "spell", "consumable", "equipment", "feat", etc.
   activityUsed?: ActivityInfo; // Present when item has D&D 5e activities. Absent when item has no activities.
-  activated: boolean;        // Always true on success
+  activated: boolean;        // false only when a dialog opened before the use went through
+  status: ActivationStatus;  // module 8.14+, see below
+  dialog?: UserDialogKind;   // The dialog that opened, when status is "awaiting_user_dialog"
   targetsSet: number;        // Number of targets set before activation (0 if targetTokenIds not provided)
-  rolls: RollResult[];       // Dice rolls returned by Foundry's native item.use() / activity.use()
+  rolls: RollResult[];       // Rolls from use() plus, without Midi-QOL, the attack or damage roll dnd5e made afterwards
   chatMessageId?: string;    // ID of the chat message created in Foundry. Present when Foundry creates a chat card.
   workflow?: MidiWorkflowResult; // Midi-QOL automation results. ONLY present when Midi-QOL module is installed and active.
+  appliedDamage?: AppliedHitPoints;  // HP before/after per token id (Midi-QOL damage list, checked against the actor)
+  appliedHealing?: AppliedHitPoints; // Same for healing; without Midi-QOL the module applies heal activities itself
+  warning?: string;          // "no_roll_performed" | "midi_workflow_timeout" | "midi_workflow_aborted"
 }
+
+type ActivationStatus = 'completed' | 'awaiting_user_dialog' | 'workflow_timeout' | 'workflow_aborted';
+type UserDialogKind = 'attack-roll' | 'consume' | 'damage' | 'other';
+
+type AppliedHitPoints = Record<string, {
+  applied: boolean;          // HP on the actor now matches what the workflow computed
+  hpBefore: number;
+  hpAfter: number;
+  tempBefore?: number;
+  tempAfter?: number;
+}>;
 
 interface ActivityInfo {
   id: string;                // Activity ID within the item
@@ -2654,6 +2751,8 @@ interface RollResult {
   dice: DiceResult[];        // Individual dice breakdowns
   isCritical?: boolean;      // true if natural 20 on d20 attack roll
   isFumble?: boolean;        // true if natural 1 on d20 attack roll
+  mode?: 'advantage' | 'normal' | 'disadvantage';  // What dnd5e applied to the d20
+  kept?: number;             // The d20 result that stayed after kh/kl
 }
 
 interface DiceResult {
@@ -2680,7 +2779,9 @@ interface MidiWorkflowResult {
 | `activityUsed` | Item has D&D 5e activities | Item has no activities (falls back to `item.use()`) |
 | `chatMessageId` | Foundry created a chat card | No chat message was created |
 | `rolls[]` | Always present | Empty array `[]` if no rolls (Midi-QOL handles rolling) |
-| `workflow` | Midi-QOL module is installed, active, and completed | Midi-QOL not installed, inactive, or timed out (5s) |
+| `workflow` | Midi-QOL module is installed, active, and completed | Midi-QOL not installed, inactive, timed out (25 s → `status: "workflow_timeout"`) or aborted (`"workflow_aborted"`) |
+| `appliedDamage` / `appliedHealing` | A workflow or the module changed HP | Nothing landed |
+| `dialog` | `status` is `awaiting_user_dialog` | Otherwise |
 | `workflow.attackTotal` | Attack item (weapon, spell attack) | Non-attack items (potion, spell with save only) |
 | `workflow.damageTotal` | Attack hit or AoE damage applied | Attack missed with no damage |
 
@@ -2692,10 +2793,10 @@ interface MidiWorkflowResult {
 | Midi-QOL | Does not trigger | Full automation pipeline |
 | Targeting | Not supported | `targetTokenIds` sets targets before activation |
 | Returns rolls | Always (from suppressed Foundry call) | From native call + Midi-QOL workflow data |
-| Dialogs | Suppressed | May appear (native Foundry behavior) |
+| Dialogs | Suppressed | Skipped and auto-rolled by default (`fastForward: true`); a dialog that still opens is reported at once as `status: "awaiting_user_dialog"` and the use finishes when the GM clicks |
 | Use case | Silent/programmatic operations | Combat actions, spellcasting, item usage with full visualization |
 
-**Midi-QOL detection:** The module checks `game.modules.get('midi-qol')?.active` before activation. If Midi-QOL is active, it registers a `Hooks.once('midi-qol.RollComplete')` listener before calling `use()`, then awaits the workflow result with a 5-second timeout. If Midi-QOL is not installed, no hooks are registered and `workflow` will be absent -- zero overhead.
+**Midi-QOL detection:** The module checks `game.modules.get('midi-qol')?.active` before activation. If Midi-QOL is active, it arms a `midi-qol.RollComplete` listener before calling `activity.use()` and resolves when the workflow completes, when Midi deletes the usage card (abort), or after 25 s (timeout) — below the platform's 30 s command gate. `attackMode`, `advantage` / `disadvantage` and the fast-forward flags reach Midi through `usage.midiOptions.workflowOptions`; `targetAcBonus` through `workflow.targetACModifiers` in `midi-qol.preCheckHits`. Without Midi-QOL the module hooks dnd5e's own `preRollAttackV2` / `preRollDamageV2` for the same choices, waits up to 5 s for the roll dnd5e triggers after `use()`, and applies heal activities itself. A consumable destroyed by its last use is kept at quantity 0 until the rolls are over, then deleted.
 
 **Examples:**
 
@@ -3073,7 +3174,9 @@ Get all active effects on an actor.
 **Params:**
 ```typescript
 interface GetActorEffectsParams {
-  actorId: string;
+  actorId?: string;      // World actor. Either this or tokenId is required.
+  tokenId?: string;      // One token's actor instead (module 8.14+): unlinked tokens keep their own effects
+  sceneId?: string;      // Defaults to the active scene
   includeDisabled?: boolean;  // Include disabled effects (default: true)
 }
 ```
@@ -3171,7 +3274,9 @@ Toggle a D&D 5e status condition on/off.
 **Params:**
 ```typescript
 interface ToggleActorStatusParams {
-  actorId: string;
+  actorId?: string;      // World actor. Either this or tokenId is required.
+  tokenId?: string;      // One token's actor instead (module 8.14+): unlinked tokens keep their own effects
+  sceneId?: string;      // Defaults to the active scene
   statusId: string;      // See available statuses below
   active?: boolean;      // Force active/inactive state
   overlay?: boolean;     // Show as large overlay on token
@@ -3223,7 +3328,9 @@ Create a custom ActiveEffect on an actor.
 **Params:**
 ```typescript
 interface AddActorEffectParams {
-  actorId: string;
+  actorId?: string;      // World actor. Either this or tokenId is required.
+  tokenId?: string;      // One token's actor instead (module 8.14+): unlinked tokens keep their own effects
+  sceneId?: string;      // Defaults to the active scene
   name: string;
   img?: string;
   disabled?: boolean;
@@ -3271,7 +3378,9 @@ Remove an effect from an actor.
 **Params:**
 ```typescript
 interface RemoveActorEffectParams {
-  actorId: string;
+  actorId?: string;      // World actor. Either this or tokenId is required.
+  tokenId?: string;      // One token's actor instead (module 8.14+): unlinked tokens keep their own effects
+  sceneId?: string;      // Defaults to the active scene
   effectId: string;
 }
 ```
@@ -3300,7 +3409,9 @@ Update an existing effect's properties.
 **Params:**
 ```typescript
 interface UpdateActorEffectParams {
-  actorId: string;
+  actorId?: string;      // World actor. Either this or tokenId is required.
+  tokenId?: string;      // One token's actor instead (module 8.14+): unlinked tokens keep their own effects
+  sceneId?: string;      // Defaults to the active scene
   effectId: string;
   name?: string;
   img?: string;
