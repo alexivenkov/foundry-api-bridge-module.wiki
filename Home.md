@@ -2,7 +2,7 @@
 
 Foundry VTT module that connects your world to [Foundry MCP](https://foundry-mcp.com), so an AI assistant — Claude, ChatGPT, Codex, Cursor, Gemini or any MCP client — can read your campaign and act in it: roll dice, run combat, write journals, move tokens, import from compendiums. The module runs only on the Game Master's client, keeps one outgoing connection to the server and executes commands inside Foundry with GM permissions. The same module serves the public [REST API](https://api.foundry-mcp.com/docs) at `api.foundry-mcp.com`.
 
-Current version: **8.14.0**. Foundry VTT v11–v14 (verified on v14).
+Current version: **8.15.0**. Foundry VTT v11–v14 (verified on v14).
 
 ## Quick start
 
@@ -38,12 +38,14 @@ Game Settings → Configure Settings → Module Settings → **Foundry API Bridg
 |---|---|---|
 | **MCP WebSocket URL** | `wss://foundry-mcp.com/ws` | Channel for AI assistants (MCP). Leave as is. |
 | **API WebSocket URL** | `wss://api.foundry-mcp.com/v1/connect` | Channel for the public REST API. Leave as is, or clear it if you never use the REST API. |
-| **API Key** | empty | Your `pk_…` key. Stored in this browser only; enter it again on another computer. |
+| **API Key** | empty | Your `pk_…` key. Stored in this browser only; enter it again on another computer. Whitespace that came along with the paste is removed on its own; a value that is not a key (no `pk_` prefix, wrong characters or length) is refused with a red notification, on save and on load. |
 | **Allow Script Macros** | off | Lets the API create and run script macros: arbitrary JavaScript with GM rights. Keep it off unless you need it and trust every client that holds your key. |
 
 Save. Foundry reloads the world and two notifications confirm the link: `[MCP] Connected to server` and `[API] Connected to server`. Both connections are independent: failure of one has no effect on the other, and the same key authorizes both.
 
 After a network drop the module reconnects on its own. The delay doubles from 5 seconds up to a 60-second ceiling, and it keeps trying for as long as the world is open. While connected it pings the server every 25 seconds; an unanswered ping means the connection is dead, and it is re-established without waiting.
+
+Two closes from the server are not network drops and are handled on their own (since 8.15.0). If the server rejects the key (close code `4001`), the module stops reconnecting and shows a red notification that stays until dismissed: fix the key in Module Settings (use the **Copy** button on your key page) and reload the world. If another Foundry client connects with the same key (`4002`), the server keeps the newer connection and this client waits two minutes before trying again, with a yellow notification saying so. One key serves one GM client at a time; a second browser, device or your host's own GM session needs the first one closed.
 
 The **Configure** button next to the module in the module list opens the advanced form:
 
