@@ -2,7 +2,7 @@
 
 Foundry VTT module that connects your world to [Foundry MCP](https://foundry-mcp.com), so an AI assistant — Claude, ChatGPT, Codex, Cursor, Gemini or any MCP client — can read your campaign and act in it: roll dice, run combat, write journals, move tokens, import from compendiums. The module runs only on the Game Master's client, keeps one outgoing connection to the server and executes commands inside Foundry with GM permissions. The same module serves the public [REST API](https://api.foundry-mcp.com/docs) at `api.foundry-mcp.com`.
 
-Current version: **8.15.0**. Foundry VTT v11–v14 (verified on v14).
+Current version: **8.16.0**. Foundry VTT v11–v14 (verified on v14).
 
 ## Quick start
 
@@ -98,11 +98,11 @@ A tool above your tier stays visible to the assistant; calling it returns a shor
 ## Compatibility
 
 - **Foundry VTT**: v11 (minimum), v12, v13, v14 (verified)
-- **Game systems**: the core command set is system-agnostic; `dnd5e/*` and `pf2e/*` commands require the respective system
+- **Game systems**: the core command set is system-agnostic; `dnd5e/*`, `pf2e/*` and `swade/*` commands require the respective system (SWADE verified against swade 6.0.4 on v14)
 
 ## Commands
 
-168 wire commands. Full reference with parameters, results and examples: [[WebSocket API]].
+178 wire commands. Full reference with parameters, results and examples: [[WebSocket API]].
 
 | Category | Commands |
 |----------|----------|
@@ -110,6 +110,7 @@ A tool above your tier stays visible to the assistant; calling it returns a shor
 | **Actor Rolls (D&D 5e)** | `dnd5e/roll-ability`, `dnd5e/roll-skill`, `dnd5e/roll-save`, `dnd5e/roll-attack`, `dnd5e/roll-damage`, `dnd5e/roll-perception` (bare `roll-<name>` are legacy aliases) |
 | **Compendium Search (D&D 5e)** | `dnd5e/filter-compendium-actors`, `dnd5e/filter-compendium-items` |
 | **Pathfinder 2e (PF2e)** | `pf2e/roll-skill`, `pf2e/roll-save`, `pf2e/roll-perception`, `pf2e/set-condition`, `pf2e/remove-condition`, `pf2e/get-conditions`, `pf2e/increase-condition`, `pf2e/decrease-condition`, `pf2e/list-strikes`, `pf2e/roll-strike`, `pf2e/roll-strike-damage`, `pf2e/use-consumable`, `pf2e/cast-spell`, `pf2e/post-item`, `pf2e/filter-compendium-actors`, `pf2e/filter-compendium-items` |
+| **Savage Worlds (SWADE)** | `swade/roll-attribute`, `swade/roll-skill`, `swade/roll-attack`, `swade/roll-damage`, `swade/apply-damage`, `swade/soak`, `swade/bennies`, `swade/set-status`, `swade/get-actor-summary`, `swade/get-action-cards` (since 8.16.0; every actor command takes `actorId` or `tokenId`) |
 | **Actors** | `get-actors`, `filter-actors`, `get-actor`, `create-actor`, `create-actor-from-compendium`, `update-actor`, `delete-actor`, `dnd5e/apply-damage`, `dnd5e/apply-healing` (bare `apply-damage` / `apply-healing` are aliases) |
 | **Combat** | `create-combat`, `delete-combat`, `start-combat`, `end-combat`, `next-turn`, `previous-turn`, `set-turn`, `add-combatant`, `remove-combatant`, `update-combatant`, `get-combat-state`, `get-combat-turn-context` |
 | **Initiative** | `roll-initiative`, `roll-all-initiative`, `set-initiative` |

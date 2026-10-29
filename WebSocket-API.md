@@ -4787,6 +4787,230 @@ Both return `{ results: { id, name, level, packId, uuid }[], total, hasMore }` �
 
 ---
 
+### Savage Worlds Adventure Edition (SWADE)
+
+SWADE commands run only when the **world's game system is `swade`** (since 8.16.0, verified against swade **6.0.4** on Foundry v14). Each is a separate implementation under `src/systems/swade/`; calling a `swade/*` command in another world returns `Operation '<command>' is not supported by game system '<world-system>'`. Every actor-bound command addresses a world actor by `actorId` or one token's actor by `tokenId` (+ optional `sceneId`, default the active scene), so an unlinked token takes the hit alone; results echo `actorId` and, when given, `tokenId`. Errors: `Actor not found: <id>`, `Token not found on active scene: <id>`, `Scene not found: <id>`, `Skill not found: <name or id>`, `Item not found: <id>`, `Item is not a weapon: <id>`, `Either actorId or tokenId is required`.
+
+#### Trait rolls
+
+`swade/roll-attribute` and `swade/roll-skill` build the roll through the system (`actor.rollAttribute` / `rollSkill` / `makeUnskilledAttempt` with `suppressChat`), so the RollDialog never opens; the system still adds its own modifiers (wounds, fatigue, Distracted, conviction, global modifiers).
+
+```typescript
+interface SwadeActorTargetParams {
+  actorId?: string;   // either this …
+  tokenId?: string;   // … or this (one token's actor)
+  sceneId?: string;   // default: active scene
+}
+
+interface SwadeRollAttributeParams extends SwadeActorTargetParams {
+  attribute: "agility" | "smarts" | "spirit" | "strength" | "vigor";
+  modifier?: number;
+  modifierLabel?: string;
+  targetNumber?: number;   // default 4
+  ignoreWounds?: boolean;
+  showInChat?: boolean;    // default false; true posts the system's own card
+}
+
+interface SwadeRollSkillParams extends SwadeActorTargetParams {
+  skill: string;           // skill item id OR name (case-insensitive)
+  unskilled?: boolean;     // roll d4−2 when the actor lacks the skill (else "Skill not found")
+  modifier?: number; modifierLabel?: string; targetNumber?: number; ignoreWounds?: boolean; showInChat?: boolean;
+}
+
+interface SwadeTraitRollResult {
+  actorId: string; tokenId?: string;
+  trait: string;                 // "vigor", the skill name, or "Unskilled"
+  total: number;                 // kept die + modifiers
+  formula: string;
+  dice: { type: string; results: number[]; total: number; wild: boolean; kept: boolean }[];  // every die incl. explosions
+  modifiers: { label: string; value: number | string }[];
+  modifierTotal: number;         // total − kept die
+  targetNumber: number;
+  successes: number;             // −1 critical failure, 0 failure, 1 success, 2+ raises
+  outcome: "critical-failure" | "failure" | "success" | "raise";
+  raises: number;
+  isCriticalFailure: boolean;
+  wildDie: boolean;              // a wild die was in the pool (Wild Cards)
+  isCritical: boolean;           // raises > 0
+  isFumble: boolean;             // isCriticalFailure
+  messageId?: string;            // when showInChat
+}
+```
+
+**Example:**
+```json
+{ "id": "1", "type": "swade/roll-attribute", "params": { "actorId": "abc", "attribute": "vigor", "targetNumber": 6 } }
+{ "id": "2", "type": "swade/roll-skill", "params": { "tokenId": "tok1", "skill": "Notice", "modifier": -2, "showInChat": true } }
+```
+
+#### Attack and damage
+
+`swade/roll-attack` rolls the weapon's skill (`system.actions.trait`; unskilled when the actor lacks it) with the weapon passed to the system, which adds its default attack modifiers (range, cover, illumination, prone) for the **GM's current targets** — target with `set-token-target` first. A melee attack on `targetTokenId` uses the target's Parry as the target number. No ammo is consumed.
+
+```typescript
+interface SwadeRollAttackParams extends SwadeActorTargetParams {
+  itemId: string;            // weapon item id
+  targetTokenId?: string;
+  targetNumber?: number;     // explicit > target's Parry (melee) > 4
+  modifier?: number; modifierLabel?: string; showInChat?: boolean;
+}
+
+interface SwadeAttackRollResult extends SwadeTraitRollResult {
+  weapon: { id: string; name: string; damage: string; ap: number; range: string; isMelee: boolean };
+  target?: { tokenId: string; actorId: string; name: string; parry: number };
+  hit: boolean;              // successes >= 1
+}
+
+interface SwadeRollDamageParams extends SwadeActorTargetParams {
+  itemId: string;
+  raise?: boolean;           // adds the weapon's bonus damage die (default +1d6x)
+  modifier?: number | string;
+  modifierLabel?: string;
+  ap?: number;               // overrides the weapon's AP
+  targetTokenId?: string;    // preview (never apply) the damage rule against that token
+  showInChat?: boolean;
+}
+
+interface SwadeDamageRollResult {
+  actorId: string; tokenId?: string;
+  weapon: { id: string; name: string };
+  total: number; formula: string;
+  dice: { type: string; results: number[]; total: number; wild: false; kept: true }[];
+  ap: number; isHeavyWeapon: boolean; raiseDamageIncluded: boolean;
+  versusTarget?: SwadeDamagePreview;
+  isCritical: false; isFumble: false;
+  messageId?: string;
+}
+```
+
+#### Damage and soak
+
+`swade/apply-damage` applies the Toughness rule (as the system's damage applicator computes it): AP eats armor, a hit without a raise Shakes, every raise is a Wound, a second Shaken becomes a Wound unless the actor has the `hardy` flag, the Wound Cap setting limits Wounds to 4, Wounds past the maximum Incapacitate; vehicles are never Shaken. `apply: false` previews without touching the actor.
+
+```typescript
+interface SwadeApplyDamageParams extends SwadeActorTargetParams {
+  damage: number;            // >= 0
+  ap?: number;               // default 0
+  isHeavyWeapon?: boolean;
+  apply?: boolean;           // default true
+}
+
+interface SwadeDamagePreview {
+  toughness: number; armor: number; apApplied: number; effectiveToughness: number;
+  excess: number;                     // damage − effectiveToughness (may be negative)
+  outcome: "none" | "shaken" | "wounded";
+  woundsInflicted: number;            // after the wound cap
+  doubleShaken: boolean;
+  wouldIncapacitate: boolean;
+}
+
+interface SwadeApplyDamageResult extends SwadeDamagePreview {
+  actorId: string; tokenId?: string; applied: boolean;
+  shakenBefore: boolean; shakenAfter: boolean;
+  woundsBefore: number; woundsAfter: number; woundsMax: number;
+  incapacitated: boolean;
+  canSoak: boolean;                   // applied && woundsInflicted > 0 && wild card && bennies > 0
+}
+
+interface SwadeSoakParams extends SwadeActorTargetParams {
+  wounds: number;            // >= 1, the wounds just inflicted
+  spendBenny?: boolean;      // default true ("No bennies left: <name>" when empty)
+  modifier?: number; modifierLabel?: string;
+  clearIncapacitated?: boolean;   // also clear Incapacitated on a full soak
+  showInChat?: boolean;
+}
+
+interface SwadeSoakResult {
+  actorId: string; tokenId?: string;
+  roll: SwadeTraitRollResult;         // the Vigor roll (soak bonus included)
+  woundsSoaked: number; woundsRemaining: number; woundsAfter: number;
+  bennySpent: boolean; benniesLeft: number;
+  shakenRemoved: boolean;             // full soak also removes Shaken
+}
+```
+
+Only Wild Cards can soak (`Only Wild Cards can soak: <name>`).
+
+**Example:**
+```json
+{ "id": "3", "type": "swade/apply-damage", "params": { "tokenId": "gob3", "damage": 12, "ap": 2 } }
+{ "id": "4", "type": "swade/soak", "params": { "actorId": "abc", "wounds": 1 } }
+```
+
+#### Bennies
+
+```typescript
+interface SwadeBenniesParams extends SwadeActorTargetParams {
+  gm?: true;                          // the GM's bennies on game.user instead of an actor's
+  action: "spend" | "give" | "refresh";
+}
+
+interface SwadeBenniesResult {
+  owner: "actor" | "gm"; actorId?: string; tokenId?: string;
+  action: "spend" | "give" | "refresh";
+  before: number; after: number; max?: number;
+}
+```
+
+#### Statuses
+
+`swade/set-status` toggles one of the 32 status ids the system registers through `actor.toggleActiveEffect`; linked statuses (Stunned → Distracted, Prone, Vulnerable; Bound → Entangled, Distracted; Entangled → Vulnerable) come from the system and appear in `statuses`.
+
+```typescript
+interface SwadeSetStatusParams extends SwadeActorTargetParams {
+  status: "shaken" | "incapacitated" | "dead" | "aiming" | "berserk" | "wild-attack" | "defending" | "holding"
+        | "bound" | "entangled" | "frightened" | "distracted" | "encumbered" | "prone" | "stunned" | "vulnerable"
+        | "bleeding-out" | "diseased" | "heart-attack" | "on-fire" | "poisoned" | "cover-shield" | "cover" | "reach"
+        | "torch" | "burrowing" | "flying" | "invisible" | "blind" | "cold-bodied" | "smite" | "protection";
+  active: boolean;
+  overlay?: boolean;
+}
+
+interface SwadeSetStatusResult { actorId: string; tokenId?: string; status: string; active: boolean; statuses: string[] }
+```
+
+#### Sheet summary
+
+`swade/get-actor-summary` `{ actorId | tokenId, sceneId? }` is a side-effect-free normalized read of the sheet. Sections an actor type lacks are omitted (vehicles have no attributes, skills or bennies; groups carry almost nothing).
+
+```typescript
+interface SwadeActorSummary {
+  actorId: string; tokenId?: string; name: string;
+  type: "character" | "npc" | "vehicle" | "group"; wildcard: boolean;
+  attributes?: Record<"agility" | "smarts" | "spirit" | "strength" | "vigor", { die: number; modifier: number; wildDie: number }>;
+  skills?: { id: string; name: string; die: number; modifier: number; wildDie: number; attribute: string }[];
+  derived?: { parry: number; toughness: number; armor: number; size: number; pace: number; runningDie: string | null };
+  bennies?: { value: number; max: number };
+  wounds?: { value: number; max: number; ignored: number; penalty: number };   // penalty from calcWoundPenalties()
+  fatigue?: { value: number; max: number; penalty: number };                  // calcFatiguePenalties()
+  powerPoints?: Record<string, { value: number; max: number }>;
+  status: { shaken: boolean; stunned: boolean; distracted: boolean; vulnerable: boolean; entangled: boolean; bound: boolean; incapacitated: boolean; active: string[] };
+  conviction?: { value: number; active: boolean };
+  rank?: string;
+  initiative?: { levelHeaded: boolean; improvedLevelHeaded: boolean; quick: boolean; hesitant: boolean };
+  weapons: { id: string; name: string; damage: string; ap: number; rof: number; range: string; parry: number; minStr: string; trait: string; traitMod: string; dmgMod: string; equipStatus: number; shots: number; currentShots: number; isMelee: boolean; isHeavyWeapon: boolean }[];
+  powers: { id: string; name: string; pp: number; arcane: string; rank: string; range: string; duration: string; damage: string }[];
+  vehicle?: { toughness: number; armor: number; wounds: { value: number; max: number }; handling: number; topSpeed: { value: number; unit: string }; outOfControl: boolean; wrecked: boolean };
+}
+```
+
+#### Action cards
+
+`swade/get-action-cards` `{ combatId? }` (default: the active combat, else `No active combat`) lists the cards the combat dealt. The neutral `roll-initiative` / `roll-all-initiative` draw action cards in a SWADE world; `initiative` is `cardValue + suitValue / 10`.
+
+```typescript
+interface SwadeActionCardsResult {
+  combatId: string; round: number; turn: number;
+  combatants: {
+    combatantId: string; name: string; actorId: string | null; tokenId: string | null;
+    initiative: number | null; cardValue: number | null; suitValue: number | null; cardString: string | null;
+    hasJoker: boolean; roundHeld: number | null; turnLost: boolean; isGroupLeader: boolean; isDefeated: boolean;
+  }[];
+}
+```
+
+---
+
 ## Error Handling
 
 On error, response includes `success: false` and `error` message:
