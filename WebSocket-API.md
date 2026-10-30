@@ -5009,6 +5009,186 @@ interface SwadeActionCardsResult {
 }
 ```
 
+### Call of Cthulhu 7th Edition (CoC7)
+
+CoC7 commands run only when the **world's game system is `CoC7`** (capitals; the wire prefix stays lowercase `coc7/`). Since 8.17.0, verified against CoC7 **8.16** on Foundry 12–14. Each is a separate implementation under `src/systems/coc7/`; calling a `coc7/*` command in another world returns `Operation '<command>' is not supported by game system '<world-system>'`. Every actor-bound command addresses a world actor by `actorId` or one token's actor by `tokenId` (+ optional `sceneId`, default the active scene); results echo `actorId` and, when given, `tokenId`.
+
+The system keeps its check classes internal (`CoC7Check`, `CoC7DicePool`, `CoC7SanCheckCard`), so the module rolls the d100 pool itself through Foundry's `Roll` (`1d10` unit, one `d10` per tens die; Dice So Nice animates them) and resolves it with a port of `CoC7DicePool`. `showInChat` therefore posts the **module's own card** (title, threshold with difficulty, the dice, the total, the outcome; the `Roll` objects attached), not the system's; `blind: true` whispers it to the GMs. Damage, hit points, Luck, conditions and bouts of madness go through the system's public Actor API.
+
+Errors: `Either actorId or tokenId is required`, `Actor not found: <id>`, `Token not found on active scene: <id>` / `Token not found on scene <sceneId>: <id>`, `Token has no actor: <id>`, `Scene not found: <id>`, `No active scene`, `Skill not found: <skill>`, `Weapon not found: <itemId>`, `Item is not a weapon: <name>`, `Weapon has no skill: <name>`, `Weapon has no damage for range: <band>`, `Actor has no characteristics: <name>`, `Actor has no sanity: <name>`, `Actor has no luck: <name>`, `Actor has no hit points: <name>`, `Actor has no conditions: <name>`, `Actor type is not supported: container`, `bonusDice and penaltyDice are exclusive`, `Either damage or heal is required`, `damage and heal are exclusive`, `amount must be at least 1 for spend and add`, `Not enough Luck: has <n>, needs <amount>`, `Bout of Madness table is not configured`, `Target token not found: <id>`.
+
+#### Shared shapes
+
+```typescript
+interface Coc7ActorTargetParams {
+  actorId?: string;   // either this …
+  tokenId?: string;   // … or a token's actor (an unlinked token takes the hit alone)
+  sceneId?: string;   // scene of the token; default the active scene
+}
+
+type Coc7DifficultyWire = 'unknown' | 'regular' | 'hard' | 'extreme' | 'critical';
+
+interface Coc7CheckOptions {
+  difficulty?: Coc7DifficultyWire;   // default: the world setting defaultCheckDifficulty
+  bonusDice?: number;                // 0–2, exclusive with penaltyDice
+  penaltyDice?: number;              // 0–2, exclusive with bonusDice
+  flatDiceModifier?: number;         // added to the rolled number (house rule)
+  flatThresholdModifier?: number;    // added to the threshold (house rule)
+  blind?: boolean;                   // whisper the card to GMs
+  showInChat?: boolean;              // post the module's card; default false
+}
+
+interface Coc7CheckResult {
+  actorId: string; tokenId?: string;
+  kind: 'skill' | 'characteristic' | 'attribute' | 'weapon';
+  name: string;                      // skill name, STR … EDU, Idea, Know, Luck, Sanity
+  threshold: number;                 // the value rolled against, before flatThresholdModifier
+  difficulty: Coc7DifficultyWire;    // effective difficulty
+  thresholds: { regular: number; hard: number; extreme: number; fumbleFrom: number };  // upper bounds, 0 = level absent; fumble from 96 or 100
+  dice: { tens: { value: number; kept: boolean }[]; unit: number; bonusDice: number; penaltyDice: number };  // tens 0…90 (0 = 00)
+  total: number;                     // 1–100 after flatDiceModifier
+  successLevel: number;              // −99 fumble, 0 failure, 1 regular, 2 hard, 3 extreme, 4 critical
+  outcome: 'fumble' | 'failure' | 'regular' | 'hard' | 'extreme' | 'critical';
+  isSuccess: boolean | null;         // successLevel >= difficulty; null when the difficulty is unknown
+  isCritical: boolean; isFumble: boolean;
+  luckRequired: { regular: number; hard: number; extreme: number };  // Luck that would raise the roll to each level
+  canPush: boolean;                  // a failed, pushable roll: call again for the pushed roll
+  markedForDevelopment: boolean;     // the skill got its development tick
+  messageId?: string;
+}
+```
+
+#### Checks
+
+**`coc7/roll-skill`** — `Coc7ActorTargetParams & Coc7CheckOptions & { skill: string }` → `Coc7CheckResult`. `skill` is a skill item id, a name (`Spot Hidden`, `Fighting (Brawl)`, case-insensitive) or a CoC ID (`i.skill.dodge`). Threshold = `item.system.value`. `canPush` needs the skill's push property, a failure and no fumble. The development tick (`system.flags.developement`) is set on a rolled success (no bonus or penalty dice) when `xpEnabled`, the difficulty is known, the roll is not blind and the skill allows XP.
+
+**`coc7/roll-characteristic`** — `… & { characteristic: 'str' | 'con' | 'siz' | 'dex' | 'app' | 'int' | 'pow' | 'edu' | 'idea' | 'know' }` → `Coc7CheckResult`. `idea` rolls INT (name `Idea`), `know` rolls EDU (`Know`); otherwise `name` is the upper-case key. No development tick.
+
+**`coc7/roll-attribute`** — `… & { attribute: 'luck' | 'sanity' }` → `Coc7CheckResult`. A plain Luck or SAN roll without any loss (the loss flow is `coc7/sanity-check`). Sanity is never pushable.
+
+```json
+{ "type": "coc7/roll-skill", "params": { "actorId": "abc123", "skill": "Spot Hidden", "bonusDice": 1, "showInChat": true } }
+```
+
+#### Attacks and damage
+
+**`coc7/roll-attack`** — `Coc7ActorTargetParams & Coc7CheckOptions & { itemId: string; alternativeSkill?: boolean }` → `Coc7AttackRollResult`. `itemId` is a weapon item id or name. The check runs against the weapon's main skill, or the alternative skill (burst, automatic fire, thrown) with `alternativeSkill: true`. No target is resolved and no ammo is consumed.
+
+```typescript
+interface Coc7AttackRollResult extends Coc7CheckResult {
+  weapon: {
+    id: string; name: string;
+    skill: { id: string; name: string; value: number };
+    ranged: boolean; malfunction?: number; impaling: boolean;
+    damage: { normal: string; long?: string; extreme?: string };   // damage bonus already applied, e.g. "1d6+1d4"
+  };
+  isMalfunction: boolean;   // total >= weapon.malfunction
+  impale: boolean;          // extreme or critical success with an impaling weapon
+}
+```
+
+**`coc7/roll-damage`** — `Coc7ActorTargetParams & { itemId: string; range?: 'normal' | 'long' | 'extreme'; successLevel?: 'regular' | 'hard' | 'extreme'; targetTokenId?: string; showInChat?: boolean }` → `Coc7DamageRollResult`. The formula is the band's damage plus the damage bonus (`addb` → the actor's full `db`, `ahdb` → half of it as the system's `halfDB` computes it). `successLevel: 'extreme'` maximizes the formula; an impaling weapon then adds a normal damage roll on top (the system leaves the damage bonus out of that extra roll). `targetTokenId` previews the total against the target's armor, a number or a rolled formula; nothing is applied. `showInChat` posts the Foundry roll with the flavor `<weapon> damage (<band>)`.
+
+```typescript
+interface Coc7DamageRollResult {
+  actorId: string; tokenId?: string;
+  weapon: { id: string; name: string };
+  range: 'normal' | 'long' | 'extreme';
+  formula: string;
+  damageBonus: string;      // the term appended: "+1d4", "+1D2", "-1" or ""
+  impale: boolean; maximized: boolean;
+  dice: { formula: string; results: number[]; total: number }[];
+  total: number;
+  versusTarget?: { tokenId: string; name: string; armor: number; armorFormula?: string; wouldInflict: number };
+  messageId?: string;
+}
+```
+
+**`coc7/apply-damage`** — `Coc7ActorTargetParams & { damage?: number; heal?: number; ignoreArmor?: boolean; armor?: string | number }` → `Coc7ApplyDamageResult`. Exactly one of `damage` (≥ 1, before armor) or `heal` (≥ 1, capped at the maximum). Damage goes through the system's `actor.dealDamage` (armor subtracted unless `ignoreArmor`; `armor` overrides the sheet's value; Major Wound at damage ≥ half the maximum, with Prone; Unconscious / Dying at 0 HP; Dead at damage ≥ the maximum; under the pulp rule a CON check card instead). Healing goes through `setHp`. Vehicles have no hit points here.
+
+```typescript
+interface Coc7Conditions { criticalWounds: boolean; unconscious: boolean; dying: boolean; dead: boolean; prone: boolean; tempoInsane: boolean; indefInsane: boolean }
+
+interface Coc7ApplyDamageResult {
+  actorId: string; tokenId?: string;
+  applied: number;          // damage that went through armor
+  armorAbsorbed: number;
+  healed: number;
+  hpBefore: number; hpAfter: number; hpMax: number;
+  majorWound: boolean; unconscious: boolean; dying: boolean; dead: boolean;
+  conditions: Coc7Conditions;
+}
+```
+
+#### Sanity
+
+**`coc7/sanity-check`** — `Coc7ActorTargetParams & { lossPassed: string | number; lossFailed: string | number; reason?: string; difficulty?: Coc7DifficultyWire; bonusDice?: number; penaltyDice?: number; apply?: boolean; showInChat?: boolean }` → `Coc7SanityCheckResult`. The system's SAN check card flow without the card: the SAN roll (against `attribs.san.value`), then the loss — `lossPassed` on a success, `lossFailed` on a failure, the maximum of `lossFailed` on a fumble — capped by what the `reason` (a creature name) can still inflict (`maxLossToSanReason`), halved for a Mythos hardened investigator. `apply` (default true) writes what the system's `setSan` would, without its spend-Luck dialog: SAN, `dailyLoss`, the reason's running total, Temporary Insanity at 5+ in one go, Indefinite Insanity when `dailyLoss` reaches a `dailyLimit` above 0. Immune during a Bout of Madness (`immune: 'bout'`) or when the reason is exhausted (`'reason'`).
+
+```typescript
+interface Coc7SanityCheckResult {
+  actorId: string; tokenId?: string;
+  roll: Coc7CheckResult;                 // kind 'attribute', name 'Sanity'
+  immune: 'none' | 'bout' | 'reason';
+  lossFormula: string; lossRolled: number;
+  lossApplied: number;                   // after the per-reason cap and Mythos hardening
+  limitedByReason: boolean; mythosHardened: boolean;
+  applied: boolean;                      // false with apply: false (sanAfter / dailyLoss are then projections)
+  sanBefore: number; sanAfter: number; sanMax: number;
+  dailyLoss: number; dailyLimit: number;
+  temporaryInsanity: boolean;            // lost 5+ at once: an INT roll decides the bout of madness
+  indefiniteInsanity: boolean; permanentInsanity: boolean;
+  luckOfferSkipped: boolean;             // the pulp rule "Luck halves SAN loss" is on and was not offered
+  messageId?: string;
+}
+```
+
+**`coc7/bout-of-madness`** — `Coc7ActorTargetParams & { realTime?: boolean; duration?: number }` → `Coc7BoutOfMadnessResult`. `realTime` (default true) draws from the world's real-time bout table (rounds), `false` from the summary table (hours); an unset table (`'none'`) or one that does not resolve answers `Bout of Madness table is not configured`. Calls the system's `actor.enterBoutOfMadness`, which rolls the table, adds the drawn phobia or mania as a status item and sets Temporary Insanity for a real-time bout.
+
+```typescript
+interface Coc7BoutOfMadnessResult {
+  actorId: string; tokenId?: string;
+  name: string; description: string;    // the table result, enriched HTML flattened to text
+  phobia: boolean; mania: boolean;
+  realTime: boolean; duration: number;
+  tempoInsane: boolean;
+}
+```
+
+#### Luck, conditions and the sheet
+
+**`coc7/luck`** — `Coc7ActorTargetParams & { action: 'spend' | 'set' | 'add'; amount: number }` → `{ actorId, tokenId?, action, before, after }`. `spend` goes through `spendLuck` (refused with `Not enough Luck: has <n>, needs <amount>`), `set` and `add` through `setLuck` (capped at 99). `amount` is an integer ≥ 0 (≥ 1 for `spend` / `add`).
+
+**`coc7/set-condition`** — `Coc7ActorTargetParams & { condition: 'criticalWounds' | 'unconscious' | 'dying' | 'dead' | 'prone' | 'tempoInsane' | 'indefInsane'; active: boolean; realTime?: boolean; duration?: number }` → `{ actorId, tokenId?, conditions: Coc7Conditions, statuses: { id, name, phobia, mania }[] }`. `active: true` calls `conditionsSet` (with `realTime` / `duration`, which only matter for `tempoInsane`), `false` calls `conditionsUnset`; the system creates or deletes the status effect when status icons are enabled and sets the sheet flag otherwise. `statuses` lists the actor's phobia and mania items.
+
+**`coc7/get-actor-summary`** — `Coc7ActorTargetParams` → `Coc7ActorSummary` (read-only).
+
+```typescript
+interface Coc7ActorSummary {
+  id: string; name: string; type: string;
+  characteristics: { key: 'str' | 'con' | 'siz' | 'dex' | 'app' | 'int' | 'pow' | 'edu'; label: string; value: number; half: number; fifth: number }[];
+  attributes?: {                       // absent for vehicles
+    hp: { value: number; max: number }; mp: { value: number; max: number };
+    sanity: { value: number; max: number; dailyLoss: number; dailyLimit: number; mythosHardened: boolean };
+    luck: number; mov: number; db: string; build: number; armor: string;
+  };
+  conditions: Coc7Conditions;
+  statuses: { id: string; name: string; phobia: boolean; mania: boolean }[];
+  skills: { id: string; name: string; value: number; half: number; fifth: number; base: string; specialization?: string; push: boolean; fighting: boolean; firearm: boolean; special: boolean; rare: boolean; development: boolean }[];   // sorted by name
+  weapons: { id: string; name: string; skill?: { id; name; value }; alternativeSkill?: { id; name; value }; ranged: boolean; damage: { normal: string; long?: string; extreme?: string }; range: { normal: string; long?: string; extreme?: string }; usesPerRound: string; bullets?: number; ammo?: number; malfunction?: number; impaling: boolean; properties: string[] }[];
+  spells: { id: string; name: string; costs: { hitPoints: string; magicPoints: string; sanity: string; power: string; others: string } }[];
+  infos: { occupation: string; age: string; archetype?: string; organization?: string };
+  creditRating?: number;               // the Credit Rating skill value when present
+  creature?: { sanLoss: { passed: string; failed: string }; attacksPerRound: string };   // npc / creature
+  vehicle?: { hp?: number; mov?: number; build?: number; armor?: number; crew: string; armed: boolean };
+}
+```
+
+Containers answer `Actor type is not supported: container`.
+
+#### Out of scope
+
+Opposed and combined rolls, melee defense resolution, maneuvers, multiple-target or automatic fire, reload and ammunition, pushing as a system state (the agent re-rolls; `canPush` says when), the development phase, chases, the spend-Luck offer of the pulp SAN rule, Idea-roll clue handling, the system's own chat cards.
+
 ---
 
 ## Error Handling
