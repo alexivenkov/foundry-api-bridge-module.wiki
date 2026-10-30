@@ -2,7 +2,7 @@
 
 Foundry VTT module that connects your world to [Foundry MCP](https://foundry-mcp.com), so an AI assistant — Claude, ChatGPT, Codex, Cursor, Gemini or any MCP client — can read your campaign and act in it: roll dice, run combat, write journals, move tokens, import from compendiums. The module runs only on the Game Master's client, keeps one outgoing connection to the server and executes commands inside Foundry with GM permissions. The same module serves the public [REST API](https://api.foundry-mcp.com/docs) at `api.foundry-mcp.com`.
 
-Current version: **8.17.0**. Foundry VTT v11–v14 (verified on v14).
+Current version: **8.18.0**. Foundry VTT v11–v14 (verified on v14).
 
 ## Quick start
 
@@ -126,7 +126,7 @@ A tool above your tier stays visible to the assistant; calling it returns a shor
 | **Effects** | `get-actor-effects`, `toggle-actor-status`, `add-actor-effect`, `remove-actor-effect`, `update-actor-effect` |
 | **Roll Tables** | `list-roll-tables`, `get-roll-table`, `roll-on-table`, `reset-table`, `create-roll-table`, `update-roll-table`, `delete-roll-table` |
 | **Folders** | `get-folders`, `get-folder`, `create-folder`, `update-folder`, `delete-folder` |
-| **Macros** | `get-macros`, `get-macro`, `create-macro`, `update-macro`, `delete-macro`, `execute-macro` |
+| **Macros** | `get-macros`, `get-macro`, `create-macro`, `update-macro`, `delete-macro`, `execute-macro` (since 8.18.0 takes `args` and returns the macro's value as `result`) |
 | **Playlists** | `get-playlists`, `get-playlist`, `play-playlist`, `stop-playlist`, `play-sound-in-playlist`, `stop-sound-in-playlist`, `play-sound-once`, `add-sound-to-playlist` |
 | **World Data** | `get-world-info`, `get-compendiums`, `get-compendium`, `get-compendium-index`, `search-compendium`, `search-compendiums`, `search-compendium-pages`, `get-compendium-document`, `import-from-compendium`, `resolve-uuid` |
 | **System Runtime** | `get-world-time`, `advance-time`, `set-world-time`, `pause-game`, `resume-game`, `get-pause-state`, `notify`, `pan-canvas`, `ping-location` |

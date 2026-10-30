@@ -4473,7 +4473,14 @@ Same fields as `create-macro`, all optional, plus `macroId`; `folder: null` move
 
 #### execute-macro
 
-Run a macro. `actorId` and `tokenId` set the `actor` and `token` the macro sees; the token must be on the active scene.
+Run a macro. `actorId` and `tokenId` set the `actor` and `token` the macro sees; the token must be on the active scene. Script macros need **Allow Script Macros** in the module settings.
+
+Since 8.18.0 the call also takes `args` (any JSON object) and answers with the macro's return value.
+
+- **`args`** reaches a script macro as the variable `args` and as `scope.args`. Its keys are *not* spread into the macro's own variables, so the one reserved name cannot collide with `speaker`, `actor`, `token`, `character` or `scope`. Without `args` the macro sees exactly the scope earlier versions sent. A chat macro accepts `args` and ignores it (the core ignores the scope for chat macros). Anything but a JSON object (`null`, an array, a string, a number) fails with `args must be a JSON object` before the macro runs.
+- **`result`** is the macro's `return` value made JSON-safe: `undefined`, functions and symbols are dropped (absent at the root, omitted from objects, `null` inside arrays); `NaN` / `±Infinity` become `null`; bigints their decimal string; `Date` its ISO string; `Error` `{ name, message }`; a Foundry Document (anything with a string `documentName` and `uuid`) is reduced to `{ documentName, id, uuid, name }` and never expanded; `Map` / `Collection` / `Set` become arrays of their values; any other object with `toJSON()` (a `Roll`) uses it; a value already on the current path becomes `"[Circular]"` and nesting deeper than 32 levels `"[MaxDepth]"`. When the serialized JSON exceeds 256 KB (262 144 UTF-8 bytes) `result` is absent and the answer carries `resultTruncated: true` and `resultBytes` instead. A macro that returns nothing gets no `result` key; a chat macro's result is the created message's reference (`{ documentName: 'ChatMessage', id, uuid }`) or absent.
+- Before a script macro runs the module compiles its text (without executing it) and answers `Macro "<name>" has a syntax error: <message>`; a runtime error inside the macro answers `Macro "<name>" failed: <message>`. Checks run in this order: macro exists → script permission → `args` shape → syntax → `actorId` / `tokenId` → execution, so a bad call never half-executes.
+- A macro that waits for a dialog or a long-running promise does not answer in time: the platform waits 30 s and reports a timeout while the macro keeps running in Foundry. Return from the macro instead of waiting on the user.
 
 **Params:**
 ```typescript
@@ -4481,6 +4488,8 @@ interface ExecuteMacroParams {
   macroId: string;
   actorId?: string;
   tokenId?: string;
+  /** Since 8.18.0. Any JSON object; a script macro reads it as `args` / `scope.args`, a chat macro ignores it. */
+  args?: Record<string, unknown>;
 }
 ```
 
@@ -4491,8 +4500,23 @@ interface ExecuteMacroResult {
   macroId: string;
   macroName: string;
   macroType: 'chat' | 'script';
+  /** Since 8.18.0. The macro's return value made JSON-safe; absent when it returned undefined or was truncated. */
+  result?: unknown;
+  /** Since 8.18.0. Present only when the serialized result exceeded 256 KB; `result` is then absent. */
+  resultTruncated?: true;
+  /** Since 8.18.0. UTF-8 size of the serialized result; present only with resultTruncated. */
+  resultBytes?: number;
 }
 ```
+
+**Example:**
+```json
+// → { "type": "execute-macro", "params": { "macroId": "aB3dE5fG7hI9jK1l", "args": { "itemId": "sword1", "targetTokenId": "tok42", "advantage": true } } }
+// ← { "success": true, "data": { "executed": true, "macroId": "aB3dE5fG7hI9jK1l", "macroName": "Attack", "macroType": "script",
+//      "result": { "hit": true, "roll": 18, "ac": 15, "damage": [{ "type": "slashing", "amount": 7 }], "hpBefore": 22, "hpAfter": 15 } } }
+```
+
+**Errors:** `Macro not found: <id>`, `Script macros are disabled. Enable "Allow Script Macros" in module settings to manage script-type macros via API.`, `args must be a JSON object`, `Macro "<name>" has a syntax error: <message>`, `Actor not found: <id>`, `Token not found on active scene: <id>`, `Macro "<name>" failed: <message>`.
 
 ---
 
