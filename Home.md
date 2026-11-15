@@ -2,7 +2,7 @@
 
 Foundry VTT module that connects your world to [Foundry MCP](https://foundry-mcp.com), so an AI assistant — Claude, ChatGPT, Codex, Cursor, Gemini or any MCP client — can read your campaign and act in it: roll dice, run combat, write journals, move tokens, import from compendiums. The module runs only on the Game Master's client, keeps one outgoing connection to the server and executes commands inside Foundry with GM permissions. The same module serves the public [REST API](https://api.foundry-mcp.com/docs) at `api.foundry-mcp.com`.
 
-Current version: **8.18.0**. Foundry VTT v11–v14 (verified on v14).
+Current version: **8.19.0**. Foundry VTT v11–v14 (verified on v13 and v14).
 
 ## Quick start
 
@@ -39,7 +39,7 @@ Game Settings → Configure Settings → Module Settings → **Foundry API Bridg
 | **MCP WebSocket URL** | `wss://foundry-mcp.com/ws` | Channel for AI assistants (MCP). Leave as is. |
 | **API WebSocket URL** | `wss://api.foundry-mcp.com/v1/connect` | Channel for the public REST API. Leave as is, or clear it if you never use the REST API. |
 | **API Key** | empty | Your `pk_…` key. Stored in this browser only; enter it again on another computer. Whitespace that came along with the paste is removed on its own; a value that is not a key (no `pk_` prefix, wrong characters or length) is refused with a red notification, on save and on load. |
-| **Allow Script Macros** | off | Lets the API create and run script macros: arbitrary JavaScript with GM rights. Keep it off unless you need it and trust every client that holds your key. |
+| **Allow Script Macros** | off | Lets the API create and run script macros: arbitrary JavaScript with GM rights. Since 8.19.0 it also gates everything else that can make JavaScript run: script region behaviors, imported script macros, data that DAE / Midi-QOL / Item Macro execute later, and DAE's `dae.eval(` in formulas. Keep it off unless you need it and trust every client that holds your key. |
 
 Save. Foundry reloads the world and two notifications confirm the link: `[MCP] Connected to server` and `[API] Connected to server`. Both connections are independent: failure of one has no effect on the other, and the same key authorizes both.
 
@@ -93,7 +93,7 @@ Access follows your Patreon membership. Counts are wire commands by the lowest t
 | Adventurer | €3 / month | +16 | journals, roll tables |
 | Dungeon Master | €10 / month | +45 | scenes and doors, tokens, combat, compendiums and import, world time, pause, UI helpers |
 
-A tool above your tier stays visible to the assistant; calling it returns a short message that names the required tier. Tiers are managed on [Patreon](https://www.patreon.com/c/nitromoon); a change of membership reaches the server automatically.
+The commands added in module 8.19.0 (see below) become available through Foundry MCP and the REST API as the server adds them; until then the module understands them but the server does not send them. A tool above your tier stays visible to the assistant; calling it returns a short message that names the required tier. Tiers are managed on [Patreon](https://www.patreon.com/c/nitromoon); a change of membership reaches the server automatically.
 
 ## Compatibility
 
@@ -102,41 +102,52 @@ A tool above your tier stays visible to the assistant; calling it returns a shor
 
 ## Commands
 
-189 wire commands. Full reference with parameters, results and examples: [[WebSocket API]].
+354 wire commands (165 added in 8.19.0). Full reference with parameters, results and examples: [[WebSocket API]]. Commands added after 8.18.0 validate their params strictly and refuse, with a clear message, a feature the running Foundry version does not have.
 
 | Category | Commands |
 |----------|----------|
-| **Dice & Chat** | `roll-dice`, `send-chat-message`, `get-chat-messages`, `delete-chat-message`, `update-chat-message`, `clear-chat`, `export-chat` |
+| **Dice & Chat** | `roll-dice`, `validate-roll-formula`, `simulate-roll`, `send-chat-message`, `get-chat-messages`, `delete-chat-message`, `update-chat-message`, `clear-chat`, `export-chat` |
 | **Actor Rolls (D&D 5e)** | `dnd5e/roll-ability`, `dnd5e/roll-skill`, `dnd5e/roll-save`, `dnd5e/roll-attack`, `dnd5e/roll-damage`, `dnd5e/roll-perception` (bare `roll-<name>` are legacy aliases) |
 | **Compendium Search (D&D 5e)** | `dnd5e/filter-compendium-actors`, `dnd5e/filter-compendium-items` |
 | **Pathfinder 2e (PF2e)** | `pf2e/roll-skill`, `pf2e/roll-save`, `pf2e/roll-perception`, `pf2e/set-condition`, `pf2e/remove-condition`, `pf2e/get-conditions`, `pf2e/increase-condition`, `pf2e/decrease-condition`, `pf2e/list-strikes`, `pf2e/roll-strike`, `pf2e/roll-strike-damage`, `pf2e/use-consumable`, `pf2e/cast-spell`, `pf2e/post-item`, `pf2e/filter-compendium-actors`, `pf2e/filter-compendium-items` |
 | **Savage Worlds (SWADE)** | `swade/roll-attribute`, `swade/roll-skill`, `swade/roll-attack`, `swade/roll-damage`, `swade/apply-damage`, `swade/soak`, `swade/bennies`, `swade/set-status`, `swade/get-actor-summary`, `swade/get-action-cards` (since 8.16.0; every actor command takes `actorId` or `tokenId`) |
 | **Call of Cthulhu 7e (CoC7)** | `coc7/roll-skill`, `coc7/roll-characteristic`, `coc7/roll-attribute`, `coc7/roll-attack`, `coc7/roll-damage`, `coc7/apply-damage`, `coc7/sanity-check`, `coc7/bout-of-madness`, `coc7/luck`, `coc7/set-condition`, `coc7/get-actor-summary` (since 8.17.0; the world's system id is `CoC7`; every actor command takes `actorId` or `tokenId`) |
 | **Actors** | `get-actors`, `filter-actors`, `get-actor`, `create-actor`, `create-actor-from-compendium`, `update-actor`, `delete-actor`, `dnd5e/apply-damage`, `dnd5e/apply-healing` (bare `apply-damage` / `apply-healing` are aliases) |
-| **Combat** | `create-combat`, `delete-combat`, `start-combat`, `end-combat`, `next-turn`, `previous-turn`, `set-turn`, `add-combatant`, `remove-combatant`, `update-combatant`, `get-combat-state`, `get-combat-turn-context` |
-| **Initiative** | `roll-initiative`, `roll-all-initiative`, `set-initiative` |
-| **Combatant** | `set-combatant-defeated`, `toggle-combatant-visibility` |
-| **Tokens** | `create-token`, `delete-token`, `move-token`, `update-token`, `get-scene-tokens`, `get-token`, `get-token-by-actor`, `set-token-target`, `clear-targets`, `get-tokens-in-range` |
-| **Items (on actor)** | `get-actor-items`, `dnd5e/use-item`, `dnd5e/activate-item` (bare `use-item` / `activate-item` are legacy aliases), `add-item-to-actor`, `add-item-from-compendium`, `update-actor-item`, `delete-actor-item` |
+| **Combat** | `create-combat`, `delete-combat`, `start-combat`, `end-combat`, `next-turn`, `previous-turn`, `set-turn`, `next-round`, `previous-round`, `add-combatant`, `remove-combatant`, `update-combatant`, `get-combat-state`, `get-combat-turn-context`, `get-combats`, `activate-combat`, `toggle-combat-scene-link`, `get-combat-tracker-config`, `update-combat-tracker-config` |
+| **Initiative** | `roll-initiative`, `roll-all-initiative`, `set-initiative`, `reset-initiative` |
+| **Combatant** | `set-combatant-defeated`, `toggle-combatant-visibility`, `get-combatant-groups`, `create-combatant-group`, `update-combatant-group`, `delete-combatant-group` (groups: Foundry 13+) |
+| **Tokens** | `create-token`, `delete-token`, `move-token`, `update-token`, `get-scene-tokens`, `get-token`, `get-token-by-actor`, `set-token-target`, `clear-targets`, `get-tokens-in-range`, `get-prototype-token`, `update-prototype-token`, `get-actor-tokens`, `get-token-images`, `select-tokens`, `get-selected-tokens`, `set-targets`, `show-speech-bubble` |
+| **Token Movement (Foundry 13+)** | `move-token-path`, `stop-token-movement`, `pause-token-movement`, `resume-token-movement`, `measure-token-path`, `find-token-path`, `get-token-movement-history`, `revert-token-movement`, `clear-token-movement-history` |
+| **Items (on actor)** | `get-actor-items`, `dnd5e/use-item`, `dnd5e/activate-item` (bare `use-item` / `activate-item` are legacy aliases), `add-item-to-actor`, `add-item-from-compendium`, `update-actor-item`, `delete-actor-item` (since 8.19.0 also by `tokenId`) |
 | **Items (world)** | `get-items`, `get-item`, `filter-items`, `create-item`, `update-item`, `delete-item`, `create-item-from-compendium` |
-| **Journals** | `get-journals`, `get-journal`, `create-journal`, `update-journal`, `delete-journal`, `create-journal-page`, `update-journal-page`, `delete-journal-page`, `show-journal` |
-| **Scenes** | `get-scene`, `get-scenes-list`, `activate-scene`, `capture-scene`, `create-scene`, `update-scene`, `delete-scene`, `clone-scene`, `view-scene` |
-| **Walls & Doors** | `set-door-state`, `get-walls`, `create-wall`, `update-wall`, `delete-wall` |
+| **Journals** | `get-journals`, `get-journal`, `create-journal`, `update-journal`, `delete-journal`, `create-journal-page`, `update-journal-page`, `delete-journal-page`, `show-journal`, `create-journal-category`, `update-journal-category`, `delete-journal-category`, `show-image`, `pan-to-note`, `search-journals` |
+| **Scenes** | `get-scene`, `get-scenes-list`, `activate-scene`, `capture-scene`, `create-scene`, `update-scene`, `delete-scene`, `clone-scene`, `view-scene`, `get-weather-effects`, `pull-users-to-scene`, `preload-scene`, `regenerate-scene-thumbnail`, `reset-fog`, `get-scene-levels`, `create-scene-level`, `update-scene-level`, `delete-scene-level` (levels: Foundry 14) |
+| **Walls & Doors** | `set-door-state`, `get-walls`, `create-wall`, `update-wall`, `delete-wall`, `get-door-sounds` |
 | **Notes** | `get-notes`, `create-note`, `update-note`, `delete-note` |
-| **Effects** | `get-actor-effects`, `toggle-actor-status`, `add-actor-effect`, `remove-actor-effect`, `update-actor-effect` |
-| **Roll Tables** | `list-roll-tables`, `get-roll-table`, `roll-on-table`, `reset-table`, `create-roll-table`, `update-roll-table`, `delete-roll-table` |
+| **Lights & Sounds** | `get-lights`, `create-light`, `update-light`, `delete-light`, `get-ambient-sounds`, `create-ambient-sound`, `update-ambient-sound`, `delete-ambient-sound`, `play-sound-at-position`, `preload-sound` |
+| **Tiles, Drawings, Templates** | `get-tiles`, `create-tile`, `update-tile`, `delete-tile`, `get-drawings`, `create-drawing`, `update-drawing`, `delete-drawing`, `get-templates`, `create-template`, `update-template`, `delete-template` (templates: Foundry 12–13) |
+| **Regions (Foundry 12+)** | `get-regions`, `get-region`, `create-region`, `update-region`, `delete-region`, `create-region-behavior`, `update-region-behavior`, `delete-region-behavior`, `get-region-tokens`, `test-region-point` |
+| **Effects** | `get-actor-effects`, `get-actor-effect`, `toggle-actor-status`, `add-actor-effect`, `remove-actor-effect`, `update-actor-effect`, `get-item-effects`, `create-item-effect`, `update-item-effect`, `delete-item-effect` |
+| **Roll Tables** | `list-roll-tables`, `get-roll-table`, `roll-on-table`, `preview-table-roll`, `reset-table`, `normalize-roll-table`, `create-roll-table`, `create-roll-table-from-folder`, `update-roll-table`, `delete-roll-table`, `create-table-result`, `update-table-result`, `delete-table-result` |
+| **Cards** | `get-card-stacks`, `get-card-stack`, `create-card-stack`, `update-card-stack`, `delete-card-stack`, `create-card`, `update-card`, `delete-card`, `shuffle-cards`, `deal-cards`, `draw-cards`, `pass-cards`, `play-card`, `discard-card`, `recall-cards`, `flip-card`, `show-card` |
 | **Folders** | `get-folders`, `get-folder`, `create-folder`, `update-folder`, `delete-folder` |
-| **Macros** | `get-macros`, `get-macro`, `create-macro`, `update-macro`, `delete-macro`, `execute-macro` (since 8.18.0 takes `args` and returns the macro's value as `result`) |
-| **Playlists** | `get-playlists`, `get-playlist`, `play-playlist`, `stop-playlist`, `play-sound-in-playlist`, `stop-sound-in-playlist`, `play-sound-once`, `add-sound-to-playlist` |
+| **Macros & Hotbar** | `get-macros`, `get-macro`, `create-macro`, `update-macro`, `delete-macro`, `execute-macro` (since 8.18.0 takes `args` and returns the macro's value as `result`), `get-hotbar`, `assign-hotbar-slot`, `move-hotbar-slot`, `clear-hotbar-slot` |
+| **Playlists** | `get-playlists`, `get-playlist`, `create-playlist`, `update-playlist`, `delete-playlist`, `play-playlist`, `stop-playlist`, `play-next-in-playlist`, `play-sound-in-playlist`, `stop-sound-in-playlist`, `play-sound-once`, `add-sound-to-playlist`, `import-playlist-sounds`, `update-playlist-sound`, `delete-playlist-sound` |
 | **World Data** | `get-world-info`, `get-compendiums`, `get-compendium`, `get-compendium-index`, `search-compendium`, `search-compendiums`, `search-compendium-pages`, `get-compendium-document`, `import-from-compendium`, `resolve-uuid` |
-| **System Runtime** | `get-world-time`, `advance-time`, `set-world-time`, `pause-game`, `resume-game`, `get-pause-state`, `notify`, `pan-canvas`, `ping-location` |
+| **Compendium Management** | `get-compendium-info`, `create-compendium`, `duplicate-compendium`, `configure-compendium`, `delete-compendium`, `export-to-compendium`, `export-folder-to-compendium`, `update-compendium-document`, `delete-compendium-document`, `import-compendium`, `import-compendium-folder`, `get-adventure`, `import-adventure` |
+| **Documents by UUID** | `get-document-ownership`, `set-document-ownership`, `get-document-flags`, `set-document-flag`, `unset-document-flag`, `sort-document`, `search-documents`, `export-document`, `import-document` |
+| **Users & Settings** | `get-users`, `get-user`, `update-user`, `get-settings`, `get-setting`, `set-setting` |
+| **Files & Player Dialogs** | `browse-files`, `create-directory`, `upload-file`, `ask-user`, `get-user-answer`, `cancel-user-question` (dialogs: Foundry 13+) |
+| **System Runtime** | `get-world-time`, `advance-time`, `set-world-time`, `get-calendar`, `get-time-difference`, `pause-game`, `resume-game`, `get-pause-state`, `notify`, `create-progress-notification`, `update-progress-notification`, `remove-notification`, `pan-canvas`, `ping-location`, `get-canvas-view`, `measure-grid-path`, `snap-to-grid`, `show-scrolling-text` |
+| **Events** | `subscribe-events`, `unsubscribe-events`, `get-event-subscriptions`, `get-event-types` — pushed game events, see [[WebSocket API]] |
 
 ## Security & privacy
 
 - The module starts only for the Game Master; nothing runs on players' clients and nothing listens on your machine.
 - Your world is not stored on the server; commands pass through to your Foundry client and results go straight back. Revoke access by deleting the key.
 - The key is stored in your browser (a client-scoped setting since 8.12.1), not in the world, so players cannot read it.
-- Commands run with GM permissions. Script macros are blocked unless **Allow Script Macros** is on.
+- Commands run with GM permissions. Script macros — and everything else that can make JavaScript run — are blocked unless **Allow Script Macros** is on.
+- The API cannot read or change the module's own settings (key, URLs, script switch) or credential-like settings, cannot promote anyone to assistant or gamemaster, and writes files only into the current world's directory (media files only).
 - [Privacy policy](https://foundry-mcp.com/privacy) · [Terms of service](https://foundry-mcp.com/terms)
 
 ## Documentation

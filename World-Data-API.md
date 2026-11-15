@@ -12,5 +12,7 @@ Use these WebSocket commands to retrieve world data as needed:
 - `get-items` / `get-item` — Item documents
 - `get-compendiums` / `get-compendium` — Compendium packs and contents
 - `get-scene` / `get-scenes-list` — Scene documents
+- `search-documents` — any world or compendium document by name, through Foundry's document index (since 8.19.0)
+- `subscribe-events` — have changes pushed instead of polling (since 8.19.0)
 
 See [[WebSocket API]] for full command reference.
