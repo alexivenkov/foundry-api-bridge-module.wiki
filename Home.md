@@ -2,7 +2,7 @@
 
 Foundry VTT module that connects your world to [Foundry MCP](https://foundry-mcp.com), so an AI assistant — Claude, ChatGPT, Codex, Cursor, Gemini or any MCP client — can read your campaign and act in it: roll dice, run combat, write journals, move tokens, import from compendiums. The module runs only on the Game Master's client, keeps one outgoing connection to the server and executes commands inside Foundry with GM permissions. The same module serves the public [REST API](https://api.foundry-mcp.com/docs) at `api.foundry-mcp.com`.
 
-Current version: **8.19.0**. Foundry VTT v11–v14 (verified on v13 and v14).
+Current version: **8.20.0**. Foundry VTT v11–v14 (verified on v13 and v14).
 
 ## Quick start
 
@@ -93,16 +93,16 @@ Access follows your Patreon membership. Counts are wire commands by the lowest t
 | Adventurer | €3 / month | +16 | journals, roll tables |
 | Dungeon Master | €10 / month | +45 | scenes and doors, tokens, combat, compendiums and import, world time, pause, UI helpers |
 
-The commands added in module 8.19.0 (see below) become available through Foundry MCP and the REST API as the server adds them; until then the module understands them but the server does not send them. A tool above your tier stays visible to the assistant; calling it returns a short message that names the required tier. Tiers are managed on [Patreon](https://www.patreon.com/c/nitromoon); a change of membership reaches the server automatically.
+The commands added in module 8.19.0 and 8.20.0 (see below) become available through Foundry MCP and the REST API as the server adds them; until then the module understands them but the server does not send them. A tool above your tier stays visible to the assistant; calling it returns a short message that names the required tier. Tiers are managed on [Patreon](https://www.patreon.com/c/nitromoon); a change of membership reaches the server automatically.
 
 ## Compatibility
 
 - **Foundry VTT**: v11 (minimum), v12, v13, v14 (verified)
-- **Game systems**: the core command set is system-agnostic; `dnd5e/*`, `pf2e/*`, `swade/*` and `coc7/*` commands require the respective system (SWADE verified against swade 6.0.4 on v14, Call of Cthulhu 7e against CoC7 8.16 on v12–v14)
+- **Game systems**: the core command set is system-agnostic; `dnd5e/*`, `pf2e/*`, `swade/*`, `coc7/*` and `pf1/*` commands require the respective system (SWADE verified against swade 6.0.4 on v14, Call of Cthulhu 7e against CoC7 8.16 on v12–v14, Pathfinder 1e against pf1 11.11 on v13; pf1 11.x supports v12–v13)
 
 ## Commands
 
-354 wire commands (165 added in 8.19.0). Full reference with parameters, results and examples: [[WebSocket API]]. Commands added after 8.18.0 validate their params strictly and refuse, with a clear message, a feature the running Foundry version does not have.
+363 wire commands (165 added in 8.19.0, 9 in 8.20.0). Full reference with parameters, results and examples: [[WebSocket API]]. Commands added after 8.18.0 validate their params strictly and refuse, with a clear message, a feature the running Foundry version does not have.
 
 | Category | Commands |
 |----------|----------|
@@ -112,6 +112,7 @@ The commands added in module 8.19.0 (see below) become available through Foundry
 | **Pathfinder 2e (PF2e)** | `pf2e/roll-skill`, `pf2e/roll-save`, `pf2e/roll-perception`, `pf2e/set-condition`, `pf2e/remove-condition`, `pf2e/get-conditions`, `pf2e/increase-condition`, `pf2e/decrease-condition`, `pf2e/list-strikes`, `pf2e/roll-strike`, `pf2e/roll-strike-damage`, `pf2e/use-consumable`, `pf2e/cast-spell`, `pf2e/post-item`, `pf2e/filter-compendium-actors`, `pf2e/filter-compendium-items` |
 | **Savage Worlds (SWADE)** | `swade/roll-attribute`, `swade/roll-skill`, `swade/roll-attack`, `swade/roll-damage`, `swade/apply-damage`, `swade/soak`, `swade/bennies`, `swade/set-status`, `swade/get-actor-summary`, `swade/get-action-cards` (since 8.16.0; every actor command takes `actorId` or `tokenId`) |
 | **Call of Cthulhu 7e (CoC7)** | `coc7/roll-skill`, `coc7/roll-characteristic`, `coc7/roll-attribute`, `coc7/roll-attack`, `coc7/roll-damage`, `coc7/apply-damage`, `coc7/sanity-check`, `coc7/bout-of-madness`, `coc7/luck`, `coc7/set-condition`, `coc7/get-actor-summary` (since 8.17.0; the world's system id is `CoC7`; every actor command takes `actorId` or `tokenId`) |
+| **Pathfinder 1e (PF1)** | `pf1/roll-ability`, `pf1/roll-skill`, `pf1/roll-save`, `pf1/roll-caster-level`, `pf1/roll-concentration`, `pf1/use-item`, `pf1/apply-damage`, `pf1/set-condition`, `pf1/get-actor-summary` (since 8.20.0; pf1 11.x on Foundry 12–13; every actor command takes `actorId` or `tokenId`) |
 | **Actors** | `get-actors`, `filter-actors`, `get-actor`, `create-actor`, `create-actor-from-compendium`, `update-actor`, `delete-actor`, `dnd5e/apply-damage`, `dnd5e/apply-healing` (bare `apply-damage` / `apply-healing` are aliases) |
 | **Combat** | `create-combat`, `delete-combat`, `start-combat`, `end-combat`, `next-turn`, `previous-turn`, `set-turn`, `next-round`, `previous-round`, `add-combatant`, `remove-combatant`, `update-combatant`, `get-combat-state`, `get-combat-turn-context`, `get-combats`, `activate-combat`, `toggle-combat-scene-link`, `get-combat-tracker-config`, `update-combat-tracker-config` |
 | **Initiative** | `roll-initiative`, `roll-all-initiative`, `set-initiative`, `reset-initiative` |

@@ -680,6 +680,7 @@ interface FilterActorsResult {
 - No filters → returns full list paginated (use `get-actors` for the simpler full-list contract).
 - Strict validation: invalid CR values, out-of-range limits, unknown enum values produce errors with descriptive messages.
 - World actors only (compendium search is a separate concern).
+- Pathfinder 1e (since 8.20.0): `cr` is read from `details.cr.total` (compendium data: `details.cr.base`), `ac` from `attributes.ac.normal.total`, `level` from `details.level.value`. pf1's CR 1/3 and 1/6 (stored as 0.3375 and 0.1625) fall inside a range such as 0.25–0.5.
 
 **Examples:**
 ```json
@@ -2402,6 +2403,8 @@ interface RollInitiativeParams {
 }
 ```
 
+Since 8.20.0 the module passes `skipDialog: true`, so a system that prompts before rolling initiative (pf1, pf2e) rolls without waiting for a click on the GM's screen; core Foundry ignores the option.
+
 **Result:**
 ```typescript
 interface InitiativeRollResult {
@@ -2442,6 +2445,8 @@ interface RollAllInitiativeParams {
   npcsOnly?: boolean;   // Roll only for NPCs
 }
 ```
+
+Like `roll-initiative`, it skips the system's initiative dialog (since 8.20.0).
 
 ---
 
@@ -12197,6 +12202,169 @@ Containers answer `Actor type is not supported: container`.
 Opposed and combined rolls, melee defense resolution, maneuvers, multiple-target or automatic fire, reload and ammunition, pushing as a system state (the agent re-rolls; `canPush` says when), the development phase, chases, the spend-Luck offer of the pulp SAN rule, Idea-roll clue handling, the system's own chat cards.
 
 ---
+
+### Pathfinder 1st Edition (PF1)
+
+PF1 commands run only when the **world's game system is `pf1`**. Since 8.20.0, verified against the pf1 **11.11** sources and live on Foundry 13.351; pf1 11.x runs on Foundry 12–13. Each is a separate implementation under `src/systems/pf1/`; calling a `pf1/*` command in another world returns `Operation '<command>' is not supported by game system '<world-system>'`. A pf1 12 world or Foundry 14 is refused with `<command> supports pf1 11.x on Foundry 12–13; this world runs pf1 <version> on Foundry <generation>` (pf1 12 changes `d20Roll`, roll modes, skill ids and the spellcasting API). Every actor-bound command addresses a world actor by `actorId` or one token's actor by `tokenId` (+ optional `sceneId`, default the active scene); results echo `actorId` and, when given, `tokenId`.
+
+Checks and item use go through the system's own Actor and Item API (`rollAbilityTest`, `rollSkill`, `rollSavingThrow`, `rollCL`, `rollConcentration`, `ItemPF#use`, `applyDamage`, `setConditions`) with its dialogs skipped, so changes, conditional modifiers, wound thresholds, context notes, charges, spell slots and ammunition all apply as on the sheet. `showInChat` (default false) posts the **system's own card**; without it the roll is still fully evaluated by the system, only not posted.
+
+`pf1/apply-damage`, `pf1/set-condition` and `pf1/use-item` run one at a time per actor (an unlinked token counts as its own actor): the system reads HP, charges and ammunition before writing them, so parallel calls on one actor would otherwise overwrite each other. Calls on different actors still run in parallel. Core commands that write the same actor (`update-actor`, effects, items) are not ordered against them.
+
+Errors: `Either actorId or tokenId is required`, `Actor not found: <id>`, `Token not found on active scene: <id>` / `Token not found on scene <sceneId>: <id>`, `Token has no actor: <id>`, `Scene not found: <id>`, `No active scene`, `Actor has no ability scores: <name>`, `Actor has no saving throws: <name>`, `Actor has no skills: <name>`, `Skill not found: <skill>. …`, `Spellbook not in use: <id>. Spellbooks in use on <name>: …`, `Several items are named <name>: <ids>. Pass the item id`, `Item not found: <ref>`, `Action not found on <item>: <id>. Actions: …`, `Item cannot be used: <reason>` (no permission, disabled, not enough quantity, not enough charges or spell slots, no ammunition selected, not enough ammunition, action type not allowed), `Item use was refused or cancelled …`, `Roll was cancelled …`, `Actor has no hit points: <name>`, `Exactly one of damage or heal is required`, `ratio and reduction apply to damage only`, `Unknown PF1 condition: <id>. Valid conditions: …`.
+
+#### Shared shapes
+
+```typescript
+interface Pf1ActorTargetParams {
+  actorId?: string;   // either this …
+  tokenId?: string;   // … or a token's actor (an unlinked token takes the hit alone)
+  sceneId?: string;   // scene of the token; default the active scene
+}
+
+type Pf1RollModeWire = 'publicroll' | 'gmroll' | 'blindroll' | 'selfroll';
+
+interface Pf1CheckOptionsParams extends Pf1ActorTargetParams {
+  bonus?: string | number;   // extra formula: 2, "1d4[Bless]"
+  dc?: number;               // fills isSuccess
+  takeX?: 10 | 20;           // Take 10 / Take 20
+  rollMode?: Pf1RollModeWire;
+  showInChat?: boolean;      // post the system's card; default false
+}
+
+interface Pf1RollResult {
+  total: number;
+  formula: string;
+  dice: { type: string; count: number; results: number[] }[];   // kept results, dice nested in sizeRoll(…) included
+}
+
+interface Pf1D20RollResult extends Pf1RollResult {
+  natural: number | null;    // the kept d20, or the Take 10/20 value; null without a d20
+  isStatic: boolean;         // Take 10 / Take 20
+}
+
+interface Pf1CheckResult extends Pf1D20RollResult {
+  actorId: string; tokenId?: string;
+  kind: 'ability' | 'skill' | 'save' | 'caster-level' | 'concentration';
+  id: string;                // str, per, crf.alchemy, fort, primary …
+  name: string;              // Strength, Perception, Craft (Alchemy), Fortitude, the spellbook's name
+  dc?: number;
+  isSuccess?: boolean;       // total ≥ dc; saves also succeed on a natural 20 and fail on a natural 1
+  isNat20: boolean; isNat1: boolean;   // never on Take 10/20
+  messageId?: string;
+}
+
+interface Pf1HealthStateWire {
+  hp: { value: number; max: number; temp: number; nonlethal: number };
+  vigor?: { value: number; max: number; temp: number };   // only under Wounds & Vigor
+  wounds?: { value: number; max: number };                // only under Wounds & Vigor
+}
+```
+
+#### Checks
+
+**`pf1/roll-ability`** — `Pf1CheckOptionsParams & { ability: 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha' }` → `Pf1CheckResult`.
+
+**`pf1/roll-skill`** — `Pf1CheckOptionsParams & { skill: string }` → `Pf1CheckResult`. `skill` is a skill id (`per`, `acr`, `crf.alchemy`) or, case-insensitively, the sheet name (`Perception`, `Craft (Alchemy)`, or the bare sub-skill name). `pf1/get-actor-summary` lists every skill with its id.
+
+**`pf1/roll-save`** — `Pf1CheckOptionsParams & { save: 'fort' | 'ref' | 'will' }` → `Pf1CheckResult`. With a `dc`, a natural 20 always succeeds and a natural 1 always fails (Core Rulebook, Saving Throws), a rule the system leaves to the GM.
+
+**`pf1/roll-caster-level`**, **`pf1/roll-concentration`** — `Pf1CheckOptionsParams & { spellbook?: string }` → `Pf1CheckResult`. `spellbook` is `primary` (default), `secondary`, `tertiary` or `spelllike`; it must be in use, and the error lists the ones that are.
+
+```json
+{ "type": "pf1/roll-skill", "params": { "actorId": "abc123", "skill": "Perception", "dc": 15, "showInChat": true } }
+```
+
+#### Item use
+
+**`pf1/use-item`** — `Pf1UseItemParams` → `Pf1UseItemResult`. Runs `ItemPF#use` without dialogs: weapons, attacks, spells, consumables (potions, wands, scrolls), feats and any item with actions. The default (or given) action runs as a **full attack** with every iterative; Haste, Rapid Shot and Manyshot cannot be added (pf1 11.11 adds them only in its attack dialog). Measured templates are never placed (they need a canvas click). The system sees the **GM's current targets**, so target first with `set-token-target` / `set-targets`. Attacks are reported, not judged against AC.
+
+```typescript
+interface Pf1UseItemParams extends Pf1ActorTargetParams {
+  item: string;              // item id, or its name (case-insensitive; an ambiguous name is refused)
+  actionId?: string;         // default: the item's first action
+  cost?: number;             // charge / slot cost override; 0 spends nothing, a negative cost restores charges
+  rollMode?: Pf1RollModeWire;
+  showInChat?: boolean;
+  powerAttack?: boolean; primaryAttack?: boolean; pointBlankShot?: boolean;
+  flanking?: boolean; highGround?: boolean; charge?: boolean;
+  clCheck?: boolean;         // roll a caster level check with the spell
+  ammo?: string;             // ammunition item id; saved as the weapon's default ammunition before the attack
+}
+
+interface Pf1AttackResult {
+  label: string | null;
+  attack?: Pf1D20RollResult & { isThreat: boolean; isNat1: boolean };   // isThreat: natural roll inside the critical range
+  critConfirm?: Pf1D20RollResult;          // rolled by the system on a threat (never for maneuvers)
+  damage: (Pf1RollResult & { types: string[] })[];      // damage types: slashing, fire, …
+  damageTotal: number;                     // normal damage, minimum 1
+  critDamage: (Pf1RollResult & { types: string[] })[];
+  critDamageTotal?: number;                // the whole damage of a confirmed critical, normal damage included
+  nonlethal: boolean;
+}
+
+interface Pf1UseItemResult {
+  actorId: string; tokenId?: string;
+  item: { id: string; name: string; type: string };
+  action?: { id: string; name: string };
+  attacks: Pf1AttackResult[];              // empty for an item without attack or damage rolls
+  save?: { dc: number; type?: string };    // actions with a saving throw
+  messageId?: string;
+}
+```
+
+```json
+{ "type": "pf1/use-item", "params": { "tokenId": "tok1", "item": "Longsword", "powerAttack": true, "flanking": true } }
+```
+
+#### Damage and healing
+
+**`pf1/apply-damage`** — `Pf1ActorTargetParams & { damage?: number; heal?: number; nonlethal?: boolean; asWounds?: boolean; reduction?: number; ratio?: number }` → `Pf1ApplyDamageResult`. Exactly one of `damage` or `heal` (positive integers). Goes through `ActorPF#applyDamage`: temporary HP absorb damage first, nonlethal damage is tracked separately, healing also heals nonlethal damage when the system's dual-heal setting is on, and Wounds & Vigor is used when the world's health settings enable it for the actor (`asWounds` sends damage straight to Wounds). `ratio` (0.5 half, 1.5 vulnerable) applies first, then `reduction` (DR / energy resistance as an amount); both are refused with `heal`.
+
+```typescript
+interface Pf1ApplyDamageResult {
+  actorId: string; tokenId?: string;
+  applied: boolean;          // false when the health did not change (nothing left after ratio / reduction, healing at full HP)
+  before: Pf1HealthStateWire;
+  after: Pf1HealthStateWire;
+}
+```
+
+#### Conditions
+
+**`pf1/set-condition`** — `Pf1ActorTargetParams & { condition: string; active: boolean }` → `{ actorId; tokenId?; condition: string; active: boolean; changed: boolean; conditions: string[] }`. `condition` is any id of `pf1.registry.conditions` (`shaken`, `flatFooted`, `prone`, …; case-insensitive, so module-added conditions work). Enabling one condition of a track (fear, lethargy, dying) clears the others; an immune actor keeps `active: false`. `conditions` lists every active condition afterwards.
+
+#### Summary
+
+**`pf1/get-actor-summary`** — `Pf1ActorTargetParams` → `Pf1ActorSummary`. The normalized sheet from the actor's prepared data. Haunts, traps and vehicles answer what they have, with nulls and empty lists for the rest.
+
+```typescript
+interface Pf1ActorSummary {
+  actorId: string; tokenId?: string;
+  name: string; type: string;
+  level: number | null; cr: number | null; alignment: string | null;
+  abilities: Partial<Record<'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha', { total: number | null; mod: number | null; damage: number; drain: number }>>;
+  health: Pf1HealthStateWire | null;
+  ac: { normal: number | null; touch: number | null; flatFooted: number | null };
+  cmb: number | null; cmd: number | null; cmdFlatFooted: number | null;
+  bab: number | null; initiative: number | null; sr: number | null;
+  saves: Partial<Record<'fort' | 'ref' | 'will', number | null>>;
+  speed: Record<string, number>;           // land, fly, swim, … (only the modes above 0)
+  conditions: string[];
+  classes: { id: string; name: string; level: number | null }[];
+  skills: { id: string; name: string; mod: number | null; rank: number; classSkill: boolean; trainedOnly: boolean }[];
+  spellbooks: { id: string; name: string; class: string; casterLevel: number | null; concentration: number | null }[];   // in use only
+  spells: { id: string; name: string; level: number | null; spellbook: string; prepared: number | null; preparedMax: number | null }[];
+  usableItems: { id: string; name: string; type: string; actions: { id: string; name: string }[] }[];   // the ids pf1/use-item takes
+  activeBuffs: { id: string; name: string; level: number | null }[];
+}
+```
+
+#### Core commands in a pf1 world
+
+`roll-initiative` and `roll-all-initiative` skip the system's initiative dialog (since 8.20.0). `filter-actors` reads the pf1 forms of CR (`details.cr.total`, compendium data `details.cr.base`), AC (`attributes.ac.normal.total`) and level (`details.level.value`). Its `cr` bounds take the D&D steps; pf1's 1/3 and 1/6 (stored as 0.3375 and 0.1625) fall inside a range such as 0.25–0.5.
+
+Out of scope for now: a single attack instead of the full attack; Haste, Rapid Shot and Manyshot; judging attacks against a target's AC; DR / ER by damage type (pass the amount as `reduction`); combat maneuvers as their own command (maneuver attack items work through `pf1/use-item`); spell preparation and resting.
 
 ## Error Handling
 
