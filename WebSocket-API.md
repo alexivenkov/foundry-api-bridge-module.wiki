@@ -5258,7 +5258,7 @@ interface DeleteActorItemParams extends ActorItemOwnerAddress { itemId: string }
 
 `sort` (an integer; a fractional value is a validation error) sets the item's position among the actor's items. It is also accepted by **create-item** (position in its folder of the Items directory) and **update-item**. The result shapes are unchanged.
 
-Item data that automation modules run later (Item Macro code, DAE / Midi-QOL macro fields and similar, found in `system` or flags) obeys the "Allow Script Macros" opt-in on every write path of these commands: without it the write is refused with `Script macros are disabled: <path> makes <module> run <what>. Enable "Allow Script Macros" in module settings to write it via API.` A carrier already stored with the same value stays editable.
+Item data that automation modules or the game system run later (Item Macro code, DAE / Midi-QOL macro fields and similar, found in `system` or flags; since 8.21.0 also Daggerheart's action triggers `system.actions.<id>.triggers[].command` / `system.attack.triggers[].command` and macro actions `system.actions.<id>.macro`) obeys the "Allow Script Macros" opt-in on every write path of these commands: without it the write is refused with `Script macros are disabled: <path> makes <module> run <what>. Enable "Allow Script Macros" in module settings to write it via API.` A carrier already stored with the same value stays editable.
 
 **Example:**
 ```json
@@ -12365,6 +12365,136 @@ interface Pf1ActorSummary {
 `roll-initiative` and `roll-all-initiative` skip the system's initiative dialog (since 8.20.0). `filter-actors` reads the pf1 forms of CR (`details.cr.total`, compendium data `details.cr.base`), AC (`attributes.ac.normal.total`) and level (`details.level.value`). Its `cr` bounds take the D&D steps; pf1's 1/3 and 1/6 (stored as 0.3375 and 0.1625) fall inside a range such as 0.25–0.5.
 
 Out of scope for now: a single attack instead of the full attack; Haste, Rapid Shot and Manyshot; judging attacks against a target's AC; DR / ER by damage type (pass the amount as `reduction`); combat maneuvers as their own command (maneuver attack items work through `pf1/use-item`); spell preparation and resting.
+
+### Daggerheart
+
+Daggerheart commands run only when the **world's game system is `daggerheart`** (the Foundryborne system). Since 8.21.0, written against the daggerheart **2.13.4** sources for Foundry 14 and **not yet verified in a live world**. Each is a separate implementation under `src/systems/daggerheart/`; calling a `daggerheart/*` command in another world returns `Operation '<command>' is not supported by game system '<world-system>'`. The system's Foundry 13 line (another roll and action API) is refused with `<command> supports daggerheart 2.x on Foundry 14+; this world runs daggerheart <version> on Foundry <generation>`.
+
+Rolls, action use, damage and resources go through the system's own API (`actor.rollTrait`, `actor.diceRoll`, `action.use`, `actor.takeDamage`, `actor.modifyResource`, `actor.toggleStatusEffect`) with its dialogs skipped, so the world's automation settings, resistances and thresholds apply. `showInChat` (default false) posts the **system's own card**. Hit points, stress and armor are counted in **marked slots**, the way the system stores them: 0 is unharmed, `max` is the last slot.
+
+`daggerheart/apply-damage`, `daggerheart/modify-resources`, `daggerheart/set-condition` and `daggerheart/use-action` run one at a time per actor (an unlinked token counts as its own actor): the system computes new resource values from the current ones, so parallel calls on one actor would otherwise overwrite each other. Core commands that write the same actor are not ordered against them.
+
+Errors: `Either actorId or tokenId is required`, `Actor not found: <id>`, `Token not found on active scene: <id>` / `Token not found on scene <sceneId>: <id>`, `Token has no actor: <id>`, `Scene not found: <id>`, `No active scene`, `trait is required to roll for a character: <name>`, `Only characters roll traits; <name> is a <type>: omit trait`, `Experience not found: <experience>. Experiences of <name>: …`, `Roll was cancelled (a module hook refused it or the system could not build it)`, `Item not found: <item>`, `Item has no usable actions on <actor>: <item>`, `<item> has several actions, pass action: <name> (<id>), …`, `Action not found on <item>: <action>. Its actions: …`, `<name> (<type>) has no attack of its own`, `The system did not run the action: …`, `<name> (<type>) cannot take damage: it has no hit points or stress`, `Only characters reduce damage with armor; <name> is a <type>`, `Not enough armor slots: <name> has <n> unmarked, needs <m>`, `<name> (<type>) has no <resource>. It has: …`, `Not enough Fear: has <n>, needs <amount>`, `Fear cannot exceed <max>: got <amount>`, `Unknown Daggerheart condition: <condition>. Valid conditions: …`, `No combat is open in the combat tracker`, `Combatant not found in combat <id>: <combatantId>`, `No combatant for token <id> in combat <id>` / `No combatant for actor <id> in combat <id>`, and validation errors prefixed with the field name.
+
+#### Shared shapes
+
+```typescript
+interface DaggerheartActorTargetParams {
+  actorId?: string;   // either this …
+  tokenId?: string;   // … or a token's actor (an unlinked token is hit alone)
+  sceneId?: string;   // scene of the token; default the active scene
+}
+
+type DaggerheartTrait = 'agility' | 'strength' | 'finesse' | 'instinct' | 'presence' | 'knowledge';
+
+interface DaggerheartRollOptionsParams extends DaggerheartActorTargetParams {
+  difficulty?: number;                        // fills isSuccess
+  advantage?: 'advantage' | 'disadvantage';   // characters add / subtract a d6; adversaries roll two d20, keep one
+  applyResources?: boolean;                   // default true: the world's Hope/Fear automation applies
+  showInChat?: boolean;                       // post the system's card; default false
+}
+
+interface DaggerheartRollResult {
+  kind: 'duality' | 'd20';                    // duality: characters; d20: adversaries
+  total: number;
+  formula: string;
+  isCritical: boolean;
+  hope?: { faces: number; value: number };    // duality
+  fear?: { faces: number; value: number };    // duality
+  result?: 'hope' | 'fear' | 'critical';      // duality; critical when the dice match
+  advantageDie?: { faces: number; value: number };
+  d20?: number;                               // d20: the kept die
+  advantage?: 'advantage' | 'disadvantage';
+  modifiers: { label: string; value: number }[];
+  difficulty?: number;
+  isSuccess?: boolean;                        // only with a difficulty or targets
+  messageId?: string;                         // only with showInChat
+}
+
+interface DaggerheartResourceState {          // only the resources the actor has
+  hitPoints?: { value: number; max: number }; // value = marked slots
+  stress?: { value: number; max: number };
+  hope?: { value: number; max: number };
+  armor?: { value: number; max: number };     // characters
+}
+```
+
+#### Rolls
+
+**`daggerheart/roll-trait`** — `DaggerheartRollOptionsParams & { trait: DaggerheartTrait; experiences?: string[] }` → `DaggerheartRollResult & { actorId; tokenId?; actionType: 'action'; trait; experiences: { id; name; value }[] }`. Characters only. `experiences` are ids or names; they are added as modifiers, and the Hope an experience costs is **not** charged (the system charges it in the dialog this command skips): spend it with `daggerheart/modify-resources`.
+
+**`daggerheart/roll-reaction`** — the same params with `trait` optional → the same result with `actionType: 'reaction'`. A character names its `trait`; an adversary omits it and rolls a d20. Reaction rolls never change Hope or Fear.
+
+```json
+{ "type": "daggerheart/roll-trait", "params": { "actorId": "abc123", "trait": "agility", "difficulty": 14, "experiences": ["Sailor"] } }
+{ "type": "daggerheart/roll-reaction", "params": { "tokenId": "tok1", "difficulty": 12 } }
+```
+
+#### Actions
+
+**`daggerheart/use-action`** — `DaggerheartActorTargetParams & { item?: string; action?: string; attack?: boolean; advantage?; rollDamage?: boolean; applyResources?: boolean; showInChat?: boolean }`. Pass `item` (id or name) or `attack: true` (the actor's own attack: an adversary's attack, a character's unarmed strike). An item with several actions needs `action` (id or name). The action runs its own workflow against the **GM's current targets** (`set-token-target`). With the system's default settings `use` rolls only the attack; `rollDamage: true` forces the damage roll the way the chat card's button does. Damage is never applied by this command.
+
+```typescript
+interface DaggerheartUseActionResult {
+  actorId: string; tokenId?: string;
+  item?: { id: string; name: string; type: string };
+  action: { id: string; name: string; type: string };
+  roll?: DaggerheartRollResult;               // absent for an action without a roll
+  targets: { tokenId: string; name: string; difficulty?: number; hit: boolean }[];
+  damage?: { total: number; formula: string; types: string[] };   // rolled, not applied
+  messageId?: string;
+}
+```
+
+```json
+{ "type": "daggerheart/use-action", "params": { "actorId": "abc123", "item": "Longsword", "rollDamage": true } }
+{ "type": "daggerheart/use-action", "params": { "tokenId": "tok7", "attack": true, "advantage": "advantage" } }
+```
+
+#### Damage and resources
+
+**`daggerheart/apply-damage`** — `DaggerheartActorTargetParams & { damage: number; types?: ('physical' | 'magical')[]; armorSlots?: number; askPlayer?: boolean }`. Goes through `takeDamage`: resistance, immunity and flat reduction, then the thresholds (minor 1, major 2, severe 3 hit points; massive 4 under the variant rule). For a character the system normally asks the owner how to reduce the damage in a dialog it waits on for 30 seconds; this command opens it only with `askPlayer: true`. `armorSlots` marks that many armor slots and lowers the hit points marked by as many (never more than the hit would mark). `armorSlots` and `askPlayer` are mutually exclusive.
+
+```typescript
+interface DaggerheartApplyDamageResult {
+  actorId: string; tokenId?: string;
+  applied: boolean;            // false: a hook cancelled it, the owner gave no answer, or nothing changed
+  damage: number;
+  reducedDamage: number;       // after resistance, immunity and flat reduction
+  severity: 'none' | 'minor' | 'major' | 'severe' | 'massive';   // the threshold reached before armor
+  hitPointsMarked: number;
+  stressMarked: number;
+  armorSlotsMarked: number;
+  before: DaggerheartResourceState;
+  after: DaggerheartResourceState;
+}
+```
+
+**`daggerheart/modify-resources`** — `DaggerheartActorTargetParams & { hitPoints?: number; stress?: number; hope?: number; armor?: number }` → `{ actorId; tokenId?; before; after }`. Signed changes: `+1` marks a hit point, stress or armor slot, `-1` clears one; `+1` hope gains a Hope. Values are clamped to 0..max, and stress pushed past its maximum marks a hit point instead.
+
+**`daggerheart/fear`** — `{ action: 'get' | 'add' | 'spend' | 'set'; amount?: number }` → `{ before: number; value: number; max: number }`. The GM's Fear pool; `add` stops at the maximum.
+
+```json
+{ "type": "daggerheart/apply-damage", "params": { "actorId": "abc123", "damage": 15, "types": ["physical"], "armorSlots": 1 } }
+{ "type": "daggerheart/modify-resources", "params": { "actorId": "abc123", "hope": -1, "stress": 1 } }
+{ "type": "daggerheart/fear", "params": { "action": "spend", "amount": 2 } }
+```
+
+#### Conditions, spotlight, summary
+
+**`daggerheart/set-condition`** — `DaggerheartActorTargetParams & { condition: string; active: boolean }` → `{ actorId; tokenId?; condition; active; changed; conditions: string[] }`. `condition` is any id of `CONFIG.statusEffects` (`vulnerable`, `hidden`, `restrained` and the defeated states), case-insensitive.
+
+**`daggerheart/spotlight`** — `{ combatantId?: string; tokenId?: string; actorId?: string; clear?: boolean }` (exactly one) → `{ combatId: string; spotlight: { combatantId; name; tokenId?; actorId?; actionTokens? } | null; changed: boolean }`. Works on the combat open in the GM's tracker, through the system's own method, so spotlight countdowns, action tokens and effects that end when the actor acts follow. Daggerheart has no initiative: `roll-initiative`, `next-turn` and `previous-turn` have no meaning in it.
+
+**`daggerheart/get-actor-summary`** — `DaggerheartActorTargetParams` → `{ actorId; tokenId?; name; type; level; tier; traits; evasion; proficiency; difficulty; adversaryType; damageThresholds: { major; severe } | null; resources: DaggerheartResourceState; experiences: { id; name; value }[]; conditions: string[]; attack: { id; name; type } | null; items: { id; name; type; equipped?; inVault?; actions: { id; name; type }[] }[] }`. Fields an actor type lacks are null or empty; `items` lists every item that offers at least one action, with the ids `daggerheart/use-action` takes.
+
+#### Core commands in a Daggerheart world
+
+Token, scene and combat results show `hp` and `ac` as null for Daggerheart actors, and `filter-actors` does not read their level, tier or hit points: use `daggerheart/get-actor-summary`.
+
+Daggerheart stores code in its action data: a trigger's `command` (`system.actions.<id>.triggers[].command`, `system.attack.triggers[].command`) is JavaScript the system runs on rolls and damage, and a macro action's `macro` names a Macro it executes. Without **Allow Script Macros** every core write path refuses them with `Script macros are disabled: <path> makes Daggerheart run JavaScript` (or `run a macro`); an action that already holds one stays editable as long as that value does not change.
+
+Out of scope for now: applying an action's damage, saves and effects to its targets; countdowns; death moves; rests and downtime; level-up; beastform; tag team and group rolls.
 
 ## Error Handling
 
