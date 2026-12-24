@@ -2502,7 +2502,9 @@ interface ToggleCombatantVisibilityParams {
 
 #### create-token
 
-Place token on scene.
+Place a token for an actor on a scene. The token starts from the actor's **prototype token**, the way dropping the actor on the canvas builds it (`Actor#getTokenDocument`): image (a wildcard path resolves to one of its files), name with the prototype's numbering and adjective rules, size, disposition, name and bar display, vision, light, ring and the link to the actor. The params of the request go on top; a param that is left out keeps the prototype's value.
+
+> **Changed in 8.21.1.** Up to 8.21.0 the prototype was ignored unless the request set `fromPrototype: true`, so a token came out with the core's defaults: the mystery-man image, an empty stored name, hostile disposition, no vision, 1×1, unlinked. `fromPrototype: false` (see "Token appearance" below) still gives that bare token. A token for an `actorId` the world does not have is created bare, as before; with `fromPrototype: true` it is refused with `Actor not found: <id>`.
 
 **Params:**
 ```typescript
@@ -2513,9 +2515,9 @@ interface CreateTokenParams {
   sceneId?: string;      // Defaults to active scene
   hidden?: boolean;
   elevation?: number;
-  rotation?: number;     // Degrees
-  scale?: number;
-  actorLink?: boolean;   // Linked to the actor (shared HP/effects) or an independent copy (module 8.14+)
+  rotation?: number;     // Degrees; default: the prototype's rotation
+  scale?: number;        // Image size multiplier; the prototype's image and mirroring are kept
+  actorLink?: boolean;   // Linked to the actor (shared HP/effects) or an independent copy (module 8.14+). Default: the prototype's setting (8.21.1+; false before)
 }
 ```
 
@@ -2924,7 +2926,7 @@ Errors: `Unknown <registry>: <id>. Known: ...` (vision mode, detection mode, mov
 
 ```typescript
 interface CreateTokenParams extends TokenAppearanceChanges, TokenPlacementChanges {
-  fromPrototype?: boolean;      // Build the token from the actor's prototype token (image, size, vision, light, name rules) the way dropping the actor on the canvas does, with the other params applied on top. Default false: the core's defaults for everything not given, as before
+  fromPrototype?: boolean;      // Left out (8.21.1+): the token starts from the actor's prototype token whenever the world has the actor. false: a bare token with the core's defaults for everything not given (what every create did up to 8.21.0). true: from the prototype, and `Actor not found: <id>` for an unknown actor
   name?: string;
   disposition?: TokenDisposition | number;     // A name, or the legacy number (-2 secret, -1 hostile, 0 neutral, 1 friendly)
   displayName?: TokenDisplayMode | number;     // A name, or the legacy number (0, 10, 20, 30, 40, 50)
@@ -11873,7 +11875,7 @@ interface SwadeAttackRollResult extends SwadeTraitRollResult {
   hit: boolean;              // successes >= 1
 }
 
-interface SwadeRollDamageParams extends SwadeActorTargetParams {
+interface SwadeRollDamageParams extends SwadeActorTargetParams {   // swade/roll-damage
   itemId: string;
   raise?: boolean;           // adds the weapon's bonus damage die (default +1d6x)
   modifier?: number | string;
@@ -11924,7 +11926,7 @@ interface SwadeApplyDamageResult extends SwadeDamagePreview {
   canSoak: boolean;                   // applied && woundsInflicted > 0 && wild card && bennies > 0
 }
 
-interface SwadeSoakParams extends SwadeActorTargetParams {
+interface SwadeSoakParams extends SwadeActorTargetParams {   // swade/soak
   wounds: number;            // >= 1, the wounds just inflicted
   spendBenny?: boolean;      // default true ("No bennies left: <name>" when empty)
   modifier?: number; modifierLabel?: string;
@@ -11952,7 +11954,7 @@ Only Wild Cards can soak (`Only Wild Cards can soak: <name>`).
 #### Bennies
 
 ```typescript
-interface SwadeBenniesParams extends SwadeActorTargetParams {
+interface SwadeBenniesParams extends SwadeActorTargetParams {   // swade/bennies
   gm?: true;                          // the GM's bennies on game.user instead of an actor's
   action: "spend" | "give" | "refresh";
 }
