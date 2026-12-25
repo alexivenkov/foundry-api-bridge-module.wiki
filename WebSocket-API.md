@@ -12207,13 +12207,13 @@ Opposed and combined rolls, melee defense resolution, maneuvers, multiple-target
 
 ### Pathfinder 1st Edition (PF1)
 
-PF1 commands run only when the **world's game system is `pf1`**. Since 8.20.0, verified against the pf1 **11.11** sources and live on Foundry 13.351; pf1 11.x runs on Foundry 12–13. Each is a separate implementation under `src/systems/pf1/`; calling a `pf1/*` command in another world returns `Operation '<command>' is not supported by game system '<world-system>'`. A pf1 12 world or Foundry 14 is refused with `<command> supports pf1 11.x on Foundry 12–13; this world runs pf1 <version> on Foundry <generation>` (pf1 12 changes `d20Roll`, roll modes, skill ids and the spellcasting API). Every actor-bound command addresses a world actor by `actorId` or one token's actor by `tokenId` (+ optional `sceneId`, default the active scene); results echo `actorId` and, when given, `tokenId`.
+PF1 commands run only when the **world's game system is `pf1`**. Two lines of the system are supported by the same commands: pf1 **11.x** on Foundry 12–13 (since 8.20.0, verified against the pf1 11.11 sources and live on Foundry 13.351) and pf1 **12.x** on Foundry 14 (since 8.22.0, written against the pf1 12.0 and 12.1 sources and **not yet verified in a live world**). Where the two differ it is said below. Each is a separate implementation under `src/systems/pf1/`; calling a `pf1/*` command in another world returns `Operation '<command>' is not supported by game system '<world-system>'`. pf1 13 and later are refused with `<command> supports pf1 11.x and 12.x; this world runs pf1 <version>`. Every actor-bound command addresses a world actor by `actorId` or one token's actor by `tokenId` (+ optional `sceneId`, default the active scene); results echo `actorId` and, when given, `tokenId`.
 
-Checks and item use go through the system's own Actor and Item API (`rollAbilityTest`, `rollSkill`, `rollSavingThrow`, `rollCL`, `rollConcentration`, `ItemPF#use`, `applyDamage`, `setConditions`) with its dialogs skipped, so changes, conditional modifiers, wound thresholds, context notes, charges, spell slots and ammunition all apply as on the sheet. `showInChat` (default false) posts the **system's own card**; without it the roll is still fully evaluated by the system, only not posted.
+Checks and item use go through the system's own Actor and Item API (`rollAbilityTest`, `rollSkill`, `rollSavingThrow`, `rollCL`, `rollConcentration`, `ItemPF#use`, `applyDamage`, `setConditions`; on pf1 12 `system.rollAbility` and the spellcasting profile's `rollCasterLevel` / `rollConcentration`) with its dialogs skipped, so changes, conditional modifiers, wound thresholds, context notes, charges, spell slots and ammunition all apply as on the sheet. `showInChat` (default false) posts the **system's own card**; without it the roll is still fully evaluated by the system, only not posted.
 
 `pf1/apply-damage`, `pf1/set-condition` and `pf1/use-item` run one at a time per actor (an unlinked token counts as its own actor): the system reads HP, charges and ammunition before writing them, so parallel calls on one actor would otherwise overwrite each other. Calls on different actors still run in parallel. Core commands that write the same actor (`update-actor`, effects, items) are not ordered against them.
 
-Errors: `Either actorId or tokenId is required`, `Actor not found: <id>`, `Token not found on active scene: <id>` / `Token not found on scene <sceneId>: <id>`, `Token has no actor: <id>`, `Scene not found: <id>`, `No active scene`, `Actor has no ability scores: <name>`, `Actor has no saving throws: <name>`, `Actor has no skills: <name>`, `Skill not found: <skill>. …`, `Spellbook not in use: <id>. Spellbooks in use on <name>: …`, `Several items are named <name>: <ids>. Pass the item id`, `Item not found: <ref>`, `Action not found on <item>: <id>. Actions: …`, `Item cannot be used: <reason>` (no permission, disabled, not enough quantity, not enough charges or spell slots, no ammunition selected, not enough ammunition, action type not allowed), `Item use was refused or cancelled …`, `Roll was cancelled …`, `Actor has no hit points: <name>`, `Exactly one of damage or heal is required`, `ratio and reduction apply to damage only`, `Unknown PF1 condition: <id>. Valid conditions: …`.
+Errors: `Either actorId or tokenId is required`, `Actor not found: <id>`, `Token not found on active scene: <id>` / `Token not found on scene <sceneId>: <id>`, `Token has no actor: <id>`, `Scene not found: <id>`, `No active scene`, `Actor has no ability scores: <name>`, `Actor has no saving throws: <name>`, `Actor has no skills: <name>`, `Skill not found: <skill>. …`, `Spellbook not in use: <id>. Spellbooks in use on <name>: …` (pf1 12: `Spellcasting profile not found: <id>. Profiles on <name>: …`), `Several items are named <name>: <ids>. Pass the item id`, `Item not found: <ref>`, `Action not found on <item>: <id>. Actions: …`, `Item cannot be used: <reason>` (no permission, disabled, not enough quantity, not enough charges or spell slots, no ammunition selected, not enough ammunition, action type not allowed, and on pf1 12 the spell is not prepared), `<item> does not use ammunition`, on pf1 12 `<item> has no actions to use` and `Too many targets for <item>: the action takes at most <n> and <m> are targeted. Target at most <n> tokens first`, `Item use was refused or cancelled …`, `Roll was cancelled …`, `Actor has no hit points: <name>`, `Exactly one of damage or heal is required`, `ratio and reduction apply to damage only`, `Unknown PF1 condition: <id>. Valid conditions: …`.
 
 #### Shared shapes
 
@@ -12248,7 +12248,7 @@ interface Pf1D20RollResult extends Pf1RollResult {
 interface Pf1CheckResult extends Pf1D20RollResult {
   actorId: string; tokenId?: string;
   kind: 'ability' | 'skill' | 'save' | 'caster-level' | 'concentration';
-  id: string;                // str, per, crf.alchemy, fort, primary …
+  id: string;                // str, per, crf.alchemy, fort, primary … (pf1 12: perception, craft.alchemy, the profile identifier)
   name: string;              // Strength, Perception, Craft (Alchemy), Fortitude, the spellbook's name
   dc?: number;
   isSuccess?: boolean;       // total ≥ dc; saves also succeed on a natural 20 and fail on a natural 1
@@ -12267,11 +12267,11 @@ interface Pf1HealthStateWire {
 
 **`pf1/roll-ability`** — `Pf1CheckOptionsParams & { ability: 'str' | 'dex' | 'con' | 'int' | 'wis' | 'cha' }` → `Pf1CheckResult`.
 
-**`pf1/roll-skill`** — `Pf1CheckOptionsParams & { skill: string }` → `Pf1CheckResult`. `skill` is a skill id (`per`, `acr`, `crf.alchemy`) or, case-insensitively, the sheet name (`Perception`, `Craft (Alchemy)`, or the bare sub-skill name). `pf1/get-actor-summary` lists every skill with its id.
+**`pf1/roll-skill`** — `Pf1CheckOptionsParams & { skill: string }` → `Pf1CheckResult`. `skill` is a skill id (`per`, `acr`, `crf.alchemy`) or, case-insensitively, the sheet name (`Perception`, `Craft (Alchemy)`, or the bare sub-skill name). pf1 12 renamed every id (`perception`, `acrobatics`, `craft.alchemy`, `knowledge.planes`); there the new ids are the ones reported, and the old ones are still accepted and mapped by the system's own table. `pf1/get-actor-summary` lists every skill with its id.
 
 **`pf1/roll-save`** — `Pf1CheckOptionsParams & { save: 'fort' | 'ref' | 'will' }` → `Pf1CheckResult`. With a `dc`, a natural 20 always succeeds and a natural 1 always fails (Core Rulebook, Saving Throws), a rule the system leaves to the GM.
 
-**`pf1/roll-caster-level`**, **`pf1/roll-concentration`** — `Pf1CheckOptionsParams & { spellbook?: string }` → `Pf1CheckResult`. `spellbook` is `primary` (default), `secondary`, `tertiary` or `spelllike`; it must be in use, and the error lists the ones that are.
+**`pf1/roll-caster-level`**, **`pf1/roll-concentration`** — `Pf1CheckOptionsParams & { spellbook?: string }` → `Pf1CheckResult`. On pf1 11 `spellbook` is `primary` (default), `secondary`, `tertiary` or `spelllike`; it must be in use, and the error lists the ones that are. On pf1 12 it is the identifier of a spellcasting profile: `primary` on an actor migrated from pf1 11, the class tag (`wizard`) on one made in pf1 12. Left out, an actor's only profile is used; with several the error lists them. `pf1/get-actor-summary` reports the identifiers under `spellbooks`.
 
 ```json
 { "type": "pf1/roll-skill", "params": { "actorId": "abc123", "skill": "Perception", "dc": 15, "showInChat": true } }
@@ -12279,7 +12279,9 @@ interface Pf1HealthStateWire {
 
 #### Item use
 
-**`pf1/use-item`** — `Pf1UseItemParams` → `Pf1UseItemResult`. Runs `ItemPF#use` without dialogs: weapons, attacks, spells, consumables (potions, wands, scrolls), feats and any item with actions. The default (or given) action runs as a **full attack** with every iterative; Haste, Rapid Shot and Manyshot cannot be added (pf1 11.11 adds them only in its attack dialog). Measured templates are never placed (they need a canvas click). The system sees the **GM's current targets**, so target first with `set-token-target` / `set-targets`. Attacks are reported, not judged against AC.
+**`pf1/use-item`** — `Pf1UseItemParams` → `Pf1UseItemResult`. Runs `ItemPF#use` without dialogs: weapons, attacks, spells, consumables (potions, wands, scrolls), feats and any item with actions. The default (or given) action runs as a **full attack** with every iterative; Haste, Rapid Shot and Manyshot cannot be asked for (pf1 11.11 adds them only in its attack dialog; pf1 12 switches them, Power Attack and Deadly Aim on by itself for an actor that carries the matching change flag). Measured templates are never placed (they need a canvas click). The system sees the **GM's current targets**, so target first with `set-token-target` / `set-targets`. Attacks are reported, not judged against AC.
+
+On pf1 12: the system's target selector (actions with a distance between targets) is skipped; a use is refused with `Too many targets for …` while the GM targets more tokens than the action's target limit, because the system would stop at a token picker that no option closes (defeated tokens are not counted); an item without actions is refused with `<item> has no actions to use` (pf1 11 posts its description card); an unprepared spell is refused by the system. A name finds only items the actor carries directly: one inside a container needs its id.
 
 ```typescript
 interface Pf1UseItemParams extends Pf1ActorTargetParams {
@@ -12288,10 +12290,11 @@ interface Pf1UseItemParams extends Pf1ActorTargetParams {
   cost?: number;             // charge / slot cost override; 0 spends nothing, a negative cost restores charges
   rollMode?: Pf1RollModeWire;
   showInChat?: boolean;
-  powerAttack?: boolean; primaryAttack?: boolean; pointBlankShot?: boolean;
+  powerAttack?: boolean;     // Power Attack on a melee attack, Deadly Aim on a ranged one
+  primaryAttack?: boolean; pointBlankShot?: boolean;
   flanking?: boolean; highGround?: boolean; charge?: boolean;
   clCheck?: boolean;         // roll a caster level check with the spell
-  ammo?: string;             // ammunition item id; saved as the weapon's default ammunition before the attack
+  ammo?: string;             // ammunition item id; saved as the weapon's default ammunition before the attack. Refused for an action that uses no ammunition and for an item the actor does not carry (8.22.0; before, the option had no effect)
 }
 
 interface Pf1AttackResult {
@@ -12338,7 +12341,7 @@ interface Pf1ApplyDamageResult {
 
 #### Summary
 
-**`pf1/get-actor-summary`** — `Pf1ActorTargetParams` → `Pf1ActorSummary`. The normalized sheet from the actor's prepared data. Haunts, traps and vehicles answer what they have, with nulls and empty lists for the rest.
+**`pf1/get-actor-summary`** — `Pf1ActorTargetParams` → `Pf1ActorSummary`. The normalized sheet from the actor's prepared data. Haunts, traps and vehicles answer what they have, with nulls and empty lists for the rest. On pf1 12 `spellbooks` are the spellcasting profiles, skill ids are the new ones, `alignment` is the base alignment (not one an item changes) and what sits inside containers is left out, as pf1 11 leaves it out.
 
 ```typescript
 interface Pf1ActorSummary {
@@ -12364,7 +12367,9 @@ interface Pf1ActorSummary {
 
 #### Core commands in a pf1 world
 
-`roll-initiative` and `roll-all-initiative` skip the system's initiative dialog (since 8.20.0). `filter-actors` reads the pf1 forms of CR (`details.cr.total`, compendium data `details.cr.base`), AC (`attributes.ac.normal.total`) and level (`details.level.value`). Its `cr` bounds take the D&D steps; pf1's 1/3 and 1/6 (stored as 0.3375 and 0.1625) fall inside a range such as 0.25–0.5.
+`roll-initiative` and `roll-all-initiative` skip the system's initiative dialog (since 8.20.0); on pf1 12 they ignore `formula`, because the system's combat no longer takes a formula override. `filter-items` reads pf1 12's `{ base, unit }` prices (the base price, without the masterwork and enhancement value the system adds). `filter-actors` reads the pf1 forms of CR (`details.cr.total`, compendium data `details.cr.base`), AC (`attributes.ac.normal.total`) and level (`details.level.value`). Its `cr` bounds take the D&D steps; pf1's 1/3 and 1/6 (stored as 0.3375 and 0.1625) fall inside a range such as 0.25–0.5.
+
+An item's **script calls** (`system.scriptCalls`, an array on pf1 11 and a record on pf1 12) are JavaScript, or a macro reference, that the system runs on item use, equip, toggle, quantity and level changes. Since 8.22.0 writing one through any command (items, actors with their items, tokens, effect changes, document import, compendium writes) needs "Allow Script Macros" and is otherwise refused with `Script macros are disabled: <path> makes Pathfinder 1e run JavaScript` (or `… run a macro`); a call the item already holds stays editable while its value does not change.
 
 Out of scope for now: a single attack instead of the full attack; Haste, Rapid Shot and Manyshot; judging attacks against a target's AC; DR / ER by damage type (pass the amount as `reduction`); combat maneuvers as their own command (maneuver attack items work through `pf1/use-item`); spell preparation and resting.
 
